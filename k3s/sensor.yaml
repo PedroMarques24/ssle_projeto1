@@ -1,0 +1,72 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sensor
+  namespace: ssle-project
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: sensor
+  template:
+    metadata:
+      labels:
+        app: sensor
+    spec:
+      containers:
+        - name: sensor
+          image: ssle-project1:security-v1
+          imagePullPolicy: IfNotPresent
+          command: ["uvicorn", "app.sensor:app", "--host", "0.0.0.0", "--port", "5004"]
+          env:
+            - name: SERVICE_URL
+              value: http://sensor.ssle-project.svc.cluster.local:5004
+            - name: LOCATION
+              value: k3s
+            - name: INGESTION_URL
+              value: http://ingestion.ssle-project.svc.cluster.local:5001
+            - name: REGISTRY_URL
+              value: http://registry.ssle-project.svc.cluster.local:5050
+            - name: SENSOR_DEVICE_ID
+              value: sensor-001
+            - name: SENSOR_INTERVAL_SECONDS
+              value: "5"
+            - name: SENSOR_MIN_TEMPERATURE
+              value: "20"
+            - name: SENSOR_MAX_TEMPERATURE
+              value: "30"
+          ports:
+            - name: http
+              containerPort: 5004
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 25m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sensor
+  namespace: ssle-project
+spec:
+  selector:
+    app: sensor
+  ports:
+    - name: http
+      port: 5004
+      targetPort: http

@@ -1,0 +1,72 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ingestion
+  namespace: ssle-project
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: ingestion
+  template:
+    metadata:
+      labels:
+        app: ingestion
+    spec:
+      containers:
+        - name: ingestion
+          image: ssle-project1:security-v1
+          imagePullPolicy: IfNotPresent
+          command: ["uvicorn", "app.ingestion:app", "--host", "0.0.0.0", "--port", "5001"]
+          env:
+            - name: SERVICE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: SERVICE_URL
+              value: http://ingestion.ssle-project.svc.cluster.local:5001
+            - name: LOCATION
+              value: k3s
+            - name: STORAGE_URL
+              value: http://storage.ssle-project.svc.cluster.local:5002
+            - name: REGISTRY_URL
+              value: http://registry.ssle-project.svc.cluster.local:5050
+            - name: SSLE_RATE_LIMIT_REQUESTS
+              value: "20"
+            - name: SSLE_RATE_LIMIT_WINDOW_SECONDS
+              value: "10"
+          ports:
+            - name: http
+              containerPort: 5001
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 25m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ingestion
+  namespace: ssle-project
+spec:
+  selector:
+    app: ingestion
+  ports:
+    - name: http
+      port: 5001
+      targetPort: http

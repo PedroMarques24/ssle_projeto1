@@ -1,0 +1,82 @@
+<group name="ssle,project1,">
+
+  <!-- ================================================================
+       Availability / 5xx
+       ================================================================ -->
+  <rule id="100200" level="7">
+    <match>ssle HTTP 5xx</match>
+    <description>SSLE application returned an HTTP 5xx response.</description>
+    <group>application_error,availability,</group>
+  </rule>
+
+  <rule id="100201" level="10" frequency="10" timeframe="60">
+    <if_matched_sid>100200</if_matched_sid>
+    <same_source_ip />
+    <description>Repeated SSLE HTTP 5xx responses indicate a possible denial or active fault.</description>
+    <group>application_attack,ddos,</group>
+  </rule>
+
+  <!-- ================================================================
+       DoS / Rate limiting
+       Matches both the application log marker (SSLE_RATE_LIMIT) and
+       the structured key that always follows it (source_ip=), so the
+       rule fires whether the log arrives via the syslog glob or via
+       the journald full_command collector.
+       ================================================================ -->
+  <rule id="100229" level="7">
+    <match>SSLE_RATE_LIMIT</match>
+    <description>SSLE application rejected a request due to rate limiting (per-source window exceeded).</description>
+    <group>ddos,ratelimit,application_attack,</group>
+  </rule>
+
+  <rule id="100230" level="10" frequency="4" timeframe="10">
+    <if_matched_sid>100229</if_matched_sid>
+    <description>Repeated SSLE rate-limit events from the same source indicate possible denial-of-service activity.</description>
+    <group>ddos,application_attack,ratelimit,</group>
+  </rule>
+
+  <!-- ================================================================
+       Shellshock / RCE
+       ================================================================ -->
+  <rule id="100220" level="10">
+    <match>SSLE_SECURITY_ALERT Shellshock</match>
+    <description>Shellshock exploit attempt detected and blocked by SSLE application middleware.</description>
+    <group>shellshock,web_attack,attack,</group>
+  </rule>
+
+  <!-- ================================================================
+       Telemetry fraud / data poisoning
+       ================================================================ -->
+  <rule id="100240" level="10">
+    <match>SSLE_SECURITY_ALERT Telemetry fraud detected</match>
+    <description>Sensor telemetry fraud or data poisoning detected and rejected by reputation scoring.</description>
+    <group>fraud,data_poisoning,reputation,spam,application_attack,</group>
+  </rule>
+
+  <rule id="100241" level="12" frequency="3" timeframe="30">
+    <if_matched_sid>100240</if_matched_sid>
+    <description>Repeated sensor telemetry fraud events indicate an active data poisoning attack.</description>
+    <group>fraud,data_poisoning,reputation,spam,application_attack,</group>
+  </rule>
+
+  <!-- ================================================================
+       C2 / advanced threats (kept from original ruleset)
+       ================================================================ -->
+  <rule id="100210" level="12">
+    <match>meterpreter|reverse_tcp|reverse_https|metasploit</match>
+    <description>Possible command-and-control or Meterpreter-related activity detected.</description>
+    <group>apt,c2,exploit,</group>
+  </rule>
+
+  <!-- ================================================================
+       Noise suppression
+       Silences the io_uring SQPOLL denial that floods Wazuh in Incus
+       containers (rule 52002 fires continuously on this environment).
+       ================================================================ -->
+  <rule id="100520" level="0">
+    <if_sid>52002</if_sid>
+    <match>operation="uring_sqpoll"</match>
+    <description>Known Incus/Wazuh container io_uring SQPOLL denial — suppressed.</description>
+  </rule>
+
+</group>

@@ -1,0 +1,347 @@
+
+[1;36m================ SSLE Project 1 — execução completa ================[0m
+Este script reconstrói e reimplanta todo o laboratório (remove volumes, dados e o namespace ssle-project). Continuar? [y/N] 
+[1;36m================ 1. Ambiente e dependências ================[0m
+[0;90m$ . .venv/bin/activate && python -m pip install --upgrade pip[0m
+Requirement already satisfied: pip in ./.venv/lib/python3.14/site-packages (26.3)
+[0;90m$ . .venv/bin/activate && python -m pip install -e '.[test]'[0m
+Obtaining file:///home/kali/Documents/ssle/projeto
+  Installing build dependencies: started
+  Installing build dependencies: finished with status 'done'
+  Checking if build backend supports build_editable: started
+  Checking if build backend supports build_editable: finished with status 'done'
+  Getting requirements to build editable: started
+  Getting requirements to build editable: finished with status 'done'
+  Preparing editable metadata (pyproject.toml): started
+  Preparing editable metadata (pyproject.toml): finished with status 'done'
+Requirement already satisfied: fastapi<1,>=0.115 in ./.venv/lib/python3.14/site-packages (from ssle-project1==0.1.0) (0.164.0)
+Requirement already satisfied: httpx<1,>=0.27 in ./.venv/lib/python3.14/site-packages (from ssle-project1==0.1.0) (0.28.1)
+Requirement already satisfied: prometheus-client<1,>=0.21 in ./.venv/lib/python3.14/site-packages (from ssle-project1==0.1.0) (0.26.0)
+Requirement already satisfied: uvicorn<1,>=0.30 in ./.venv/lib/python3.14/site-packages (from uvicorn[standard]<1,>=0.30->ssle-project1==0.1.0) (0.54.0)
+Requirement already satisfied: pytest<9,>=8 in ./.venv/lib/python3.14/site-packages (from ssle-project1==0.1.0) (8.4.2)
+Requirement already satisfied: starlette>=1.6.0 in ./.venv/lib/python3.14/site-packages (from fastapi<1,>=0.115->ssle-project1==0.1.0) (1.10.0)
+Requirement already satisfied: anyio>=4.1.0 in ./.venv/lib/python3.14/site-packages (from fastapi<1,>=0.115->ssle-project1==0.1.0) (4.16.0)
+Requirement already satisfied: pydantic>=2.9.0 in ./.venv/lib/python3.14/site-packages (from fastapi<1,>=0.115->ssle-project1==0.1.0) (2.14.3)
+Requirement already satisfied: typing-extensions>=4.8.0 in ./.venv/lib/python3.14/site-packages (from fastapi<1,>=0.115->ssle-project1==0.1.0) (4.16.0)
+Requirement already satisfied: typing-inspection>=0.4.2 in ./.venv/lib/python3.14/site-packages (from fastapi<1,>=0.115->ssle-project1==0.1.0) (0.4.5)
+Requirement already satisfied: annotated-doc>=0.0.2 in ./.venv/lib/python3.14/site-packages (from fastapi<1,>=0.115->ssle-project1==0.1.0) (0.0.7)
+Requirement already satisfied: opentelemetry-api>=1.44.0 in ./.venv/lib/python3.14/site-packages (from fastapi<1,>=0.115->ssle-project1==0.1.0) (1.45.2)
+Requirement already satisfied: certifi in ./.venv/lib/python3.14/site-packages (from httpx<1,>=0.27->ssle-project1==0.1.0) (2026.10.23)
+Requirement already satisfied: httpcore==1.* in ./.venv/lib/python3.14/site-packages (from httpx<1,>=0.27->ssle-project1==0.1.0) (1.0.9)
+Requirement already satisfied: idna in ./.venv/lib/python3.14/site-packages (from httpx<1,>=0.27->ssle-project1==0.1.0) (3.20)
+Requirement already satisfied: h11>=0.16 in ./.venv/lib/python3.14/site-packages (from httpcore==1.*->httpx<1,>=0.27->ssle-project1==0.1.0) (0.16.0)
+Requirement already satisfied: iniconfig>=1 in ./.venv/lib/python3.14/site-packages (from pytest<9,>=8->ssle-project1==0.1.0) (2.3.1)
+Requirement already satisfied: packaging>=20 in ./.venv/lib/python3.14/site-packages (from pytest<9,>=8->ssle-project1==0.1.0) (26.3)
+Requirement already satisfied: pluggy<2,>=1.5 in ./.venv/lib/python3.14/site-packages (from pytest<9,>=8->ssle-project1==0.1.0) (1.7.0)
+Requirement already satisfied: pygments>=2.7.2 in ./.venv/lib/python3.14/site-packages (from pytest<9,>=8->ssle-project1==0.1.0) (2.21.0)
+Requirement already satisfied: click>=7.0 in ./.venv/lib/python3.14/site-packages (from uvicorn<1,>=0.30->uvicorn[standard]<1,>=0.30->ssle-project1==0.1.0) (8.5.1)
+Requirement already satisfied: httptools>=0.8.0 in ./.venv/lib/python3.14/site-packages (from uvicorn[standard]<1,>=0.30->ssle-project1==0.1.0) (0.9.0)
+Requirement already satisfied: python-dotenv>=0.13 in ./.venv/lib/python3.14/site-packages (from uvicorn[standard]<1,>=0.30->ssle-project1==0.1.0) (1.2.4)
+Requirement already satisfied: pyyaml>=5.1 in ./.venv/lib/python3.14/site-packages (from uvicorn[standard]<1,>=0.30->ssle-project1==0.1.0) (6.0.3)
+Requirement already satisfied: uvloop>=0.15.1 in ./.venv/lib/python3.14/site-packages (from uvicorn[standard]<1,>=0.30->ssle-project1==0.1.0) (0.23.0)
+Requirement already satisfied: watchfiles>=0.20 in ./.venv/lib/python3.14/site-packages (from uvicorn[standard]<1,>=0.30->ssle-project1==0.1.0) (1.3.0)
+Requirement already satisfied: websockets>=13.0 in ./.venv/lib/python3.14/site-packages (from uvicorn[standard]<1,>=0.30->ssle-project1==0.1.0) (17.4)
+Requirement already satisfied: annotated-types>=0.6.0 in ./.venv/lib/python3.14/site-packages (from pydantic>=2.9.0->fastapi<1,>=0.115->ssle-project1==0.1.0) (0.8.0)
+Requirement already satisfied: pydantic-core==2.50.4 in ./.venv/lib/python3.14/site-packages (from pydantic>=2.9.0->fastapi<1,>=0.115->ssle-project1==0.1.0) (2.50.4)
+Building wheels for collected packages: ssle-project1
+  Building editable for ssle-project1 (pyproject.toml): started
+  Building editable for ssle-project1 (pyproject.toml): finished with status 'done'
+  /tmp/pip-build-env-gl7qqhcy/overlay/lib/python3.14/site-packages/setuptools/command/editable_wheel.py:354: BuildBackendWarning: Editable installation.
+  !!
+  
+          ********************************************************************************
+          Please be careful with folders in your working directory with the same
+          name as your package as they may take precedence during imports.
+          ********************************************************************************
+  
+  !!
+    with strategy, WheelFile(wheel_path, "w") as wheel_obj:
+  Created wheel for ssle-project1: filename=ssle_project1-0.1.0-0.editable-py3-none-any.whl size=2866 sha256=f1dc1b500ec5550b0b7f85a3dc3138cd93d8d5123ad1c759198f901fc9f33efe
+  Stored in directory: /tmp/pip-ephem-wheel-cache-4lrmp2ge/wheels/fc/83/c1/3b0b472510b4a377b93bb81bd379f0b7b2e0968d42b0236973
+Successfully built ssle-project1
+Installing collected packages: ssle-project1
+  Attempting uninstall: ssle-project1
+    Found existing installation: ssle-project1 0.1.0
+    Uninstalling ssle-project1-0.1.0:
+      Successfully uninstalled ssle-project1-0.1.0
+Successfully installed ssle-project1-0.1.0
+
+[1;36m================ 2. Validar a fundação ================[0m
+[0;90m$ . .venv/bin/activate && python -m pytest[0m
+.........                                                                [100%]
+=============================== warnings summary ===============================
+.venv/lib/python3.14/site-packages/fastapi/testclient.py:1
+  /home/kali/Documents/ssle/projeto/.venv/lib/python3.14/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+app/registry.py:97
+  /home/kali/Documents/ssle/projeto/app/registry.py:97: DeprecationWarning: 
+          on_event is deprecated, use lifespan event handlers instead.
+  
+          Read more about it in the
+          [FastAPI docs for Lifespan Events](https://fastapi.tiangolo.com/advanced/events/).
+          
+    @app.on_event("startup")
+
+.venv/lib/python3.14/site-packages/fastapi/applications.py:4930
+.venv/lib/python3.14/site-packages/fastapi/applications.py:4930
+  /home/kali/Documents/ssle/projeto/.venv/lib/python3.14/site-packages/fastapi/applications.py:4930: DeprecationWarning: 
+          on_event is deprecated, use lifespan event handlers instead.
+  
+          Read more about it in the
+          [FastAPI docs for Lifespan Events](https://fastapi.tiangolo.com/advanced/events/).
+          
+    return self.router.on_event(event_type)  # ty: ignore[deprecated]
+
+app/registry.py:103
+  /home/kali/Documents/ssle/projeto/app/registry.py:103: DeprecationWarning: 
+          on_event is deprecated, use lifespan event handlers instead.
+  
+          Read more about it in the
+          [FastAPI docs for Lifespan Events](https://fastapi.tiangolo.com/advanced/events/).
+          
+    @app.on_event("shutdown")
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+9 passed, 5 warnings in 0.88s
+
+[1;36m================ 3. Arrancar a arquitetura local (Compose) ================[0m
+[0;90m$ sudo docker compose down --volumes[0m
+[0;90m$ docker compose config[0m
+name: projeto
+services:
+  analytics:
+    build:
+      context: /home/kali/Documents/ssle/projeto
+      dockerfile: Dockerfile
+    command:
+      - uvicorn
+      - app.analytics:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "5003"
+    depends_on:
+      storage:
+        condition: service_started
+        required: true
+    environment:
+      LOCATION: compose
+      REGISTRY_URL: http://registry:5050
+      SERVICE_URL: http://analytics:5003
+      SSLE_RATE_LIMIT_REQUESTS: "20"
+      SSLE_RATE_LIMIT_WINDOW_SECONDS: "10"
+      STORAGE_URL: http://storage:5002
+    networks:
+      default: null
+    ports:
+      - mode: ingress
+        target: 5003
+        published: "5003"
+        protocol: tcp
+  ingestion:
+    build:
+      context: /home/kali/Documents/ssle/projeto
+      dockerfile: Dockerfile
+    command:
+      - uvicorn
+      - app.ingestion:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "5001"
+    depends_on:
+      storage:
+        condition: service_started
+        required: true
+    environment:
+      LOCATION: compose
+      REGISTRY_URL: http://registry:5050
+      SERVICE_URL: http://ingestion:5001
+      SSLE_RATE_LIMIT_REQUESTS: "20"
+      SSLE_RATE_LIMIT_WINDOW_SECONDS: "10"
+      STORAGE_URL: http://storage:5002
+    networks:
+      default: null
+    ports:
+      - mode: ingress
+        target: 5001
+        published: "5001"
+        protocol: tcp
+  prometheus:
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+      - --web.enable-lifecycle
+    depends_on:
+      analytics:
+        condition: service_started
+        required: true
+      ingestion:
+        condition: service_started
+        required: true
+      registry:
+        condition: service_started
+        required: true
+      sensor:
+        condition: service_started
+        required: true
+      storage:
+        condition: service_started
+        required: true
+    image: prom/prometheus:v3.7.3
+    networks:
+      default: null
+    ports:
+      - mode: ingress
+        target: 9090
+        published: "9090"
+        protocol: tcp
+    volumes:
+      - type: bind
+        source: /home/kali/Documents/ssle/projeto/prometheus/prometheus.yml
+        target: /etc/prometheus/prometheus.yml
+        read_only: true
+        bind:
+          create_host_path: true
+      - type: bind
+        source: /home/kali/Documents/ssle/projeto/prometheus/alerts.yml
+        target: /etc/prometheus/rules/alerts.yml
+        read_only: true
+        bind:
+          create_host_path: true
+      - type: volume
+        source: prometheus-data
+        target: /prometheus
+        volume: {}
+  registry:
+    build:
+      context: /home/kali/Documents/ssle/projeto
+      dockerfile: Dockerfile
+    command:
+      - uvicorn
+      - app.registry:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "5050"
+    environment:
+      LOCATION: compose
+      SERVICE_URL: http://registry:5050
+    networks:
+      default: null
+    ports:
+      - mode: ingress
+        target: 5050
+        published: "5050"
+        protocol: tcp
+  sensor:
+    build:
+      context: /home/kali/Documents/ssle/projeto
+      dockerfile: Dockerfile
+    command:
+      - uvicorn
+      - app.sensor:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "5004"
+    depends_on:
+      ingestion:
+        condition: service_started
+        required: true
+      registry:
+        condition: service_started
+        required: true
+    environment:
+      INGESTION_URL: http://ingestion:5001
+      LOCATION: compose
+      REGISTRY_URL: http://registry:5050
+      SENSOR_DEVICE_ID: sensor-001
+      SENSOR_INTERVAL_SECONDS: "5"
+      SENSOR_MAX_TEMPERATURE: "30"
+      SENSOR_MIN_TEMPERATURE: "20"
+      SERVICE_URL: http://sensor:5004
+    networks:
+      default: null
+    ports:
+      - mode: ingress
+        target: 5004
+        published: "5004"
+        protocol: tcp
+  storage:
+    build:
+      context: /home/kali/Documents/ssle/projeto
+      dockerfile: Dockerfile
+    command:
+      - uvicorn
+      - app.storage:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "5002"
+    environment:
+      DATABASE_PATH: /data/temperatures.db
+      LOCATION: compose
+      REGISTRY_URL: http://registry:5050
+      SERVICE_URL: http://storage:5002
+    networks:
+      default: null
+    ports:
+      - mode: ingress
+        target: 5002
+        published: "5002"
+        protocol: tcp
+    volumes:
+      - type: volume
+        source: storage-data
+        target: /data
+        volume: {}
+networks:
+  default:
+    name: projeto_default
+volumes:
+  prometheus-data:
+    name: projeto_prometheus-data
+  storage-data:
+    name: projeto_storage-data
+[0;90m$ sudo docker compose up --build -d[0m
+#1 [internal] load local bake definitions
+#1 reading from stdin 2.28kB done
+#1 DONE 0.0s
+
+#2 [analytics internal] load build definition from Dockerfile
+#2 transferring dockerfile: 179B 0.0s done
+#2 DONE 0.1s
+
+#3 [sensor internal] load metadata for docker.io/library/python:3.12-slim
+#3 ERROR: failed to authorize: failed to fetch anonymous token: Get "https://auth.docker.io/token?scope=repository%3Alibrary%2Fpython%3Apull&service=registry.docker.io": dial tcp: lookup auth.docker.io on 10.171.113.228:53: read udp 10.171.113.204:53289->10.171.113.228:53: i/o timeout
+------
+ > [storage internal] load metadata for docker.io/library/python:3.12-slim:
+------
+WARNING: current commit information was not captured by the build: failed to read current commit information with git rev-parse --is-inside-work-tree
+
+WARNING: current commit information was not captured by the build: failed to read current commit information with git rev-parse --is-inside-work-tree
+
+WARNING: current commit information was not captured by the build: failed to read current commit information with git rev-parse --is-inside-work-tree
+
+WARNING: current commit information was not captured by the build: failed to read current commit information with git rev-parse --is-inside-work-tree
+
+WARNING: current commit information was not captured by the build: failed to read current commit information with git rev-parse --is-inside-work-tree
+
+Dockerfile:1
+
+--------------------
+
+   1 | >>> FROM python:3.12-slim
+
+   2 |     
+
+   3 |     WORKDIR /app
+
+--------------------
+
+target storage: failed to solve: failed to fetch anonymous token: Get "https://auth.docker.io/token?scope=repository%3Alibrary%2Fpython%3Apull&service=registry.docker.io": dial tcp: lookup auth.docker.io on 10.171.113.228:53: read udp 10.171.113.204:53289->10.171.113.228:53: i/o timeout
+
+[0;31m[FAIL][0m comando falhou: sudo docker compose up --build -d

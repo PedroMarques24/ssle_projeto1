@@ -1,0 +1,13 @@
+<ossec_config>
+  <!-- Active response for security events detected by SSLE rules.
+       location=all ensures the block is applied on every node's iptables,
+       covering pod-to-pod traffic that traverses the FORWARD chain on the
+       node hosting the target pod (not only the INPUT chain of the node
+       that observed the event). timeout=60s keeps the block temporary. -->
+  <active-response>
+    <command>firewall-drop</command>
+    <location>all</location>
+    <rules_id>100201,100220,100241</rules_id>
+    <timeout>60</timeout>
+  </active-response>
+</ossec_config>

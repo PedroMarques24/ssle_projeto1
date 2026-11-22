@@ -1,0 +1,19 @@
+<ossec_config>
+  <!-- K3s container logs (ssle-project namespace).
+       force_reload (set via local_internal_options) ensures new log files
+       created when pods are recreated mid-run are discovered within 30s. -->
+  <localfile>
+    <log_format>syslog</log_format>
+    <location>/var/log/syslog</location>
+  </localfile>
+
+  <localfile>
+    <log_format>syslog</log_format>
+    <location>/var/log/containers/*_ssle-project_*.log</location>
+  </localfile>
+
+  <localfile>
+    <log_format>syslog</log_format>
+    <location>/var/log/pods/ssle-project_*/*/*.log</location>
+  </localfile>
+</ossec_config>

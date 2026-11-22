@@ -1,0 +1,94 @@
+services:
+  registry:
+    build: .
+    command: uvicorn app.registry:app --host 0.0.0.0 --port 5050
+    environment:
+      SERVICE_URL: http://registry:5050
+      LOCATION: compose
+    ports:
+      - "5050:5050"
+
+  storage:
+    build: .
+    command: uvicorn app.storage:app --host 0.0.0.0 --port 5002
+    environment:
+      SERVICE_URL: http://storage:5002
+      LOCATION: compose
+      DATABASE_PATH: /data/temperatures.db
+      REGISTRY_URL: http://registry:5050
+    volumes:
+      - storage-data:/data
+    ports:
+      - "5002:5002"
+
+  ingestion:
+    build: .
+    command: uvicorn app.ingestion:app --host 0.0.0.0 --port 5001
+    environment:
+      SERVICE_URL: http://ingestion:5001
+      LOCATION: compose
+      STORAGE_URL: http://storage:5002
+      REGISTRY_URL: http://registry:5050
+      SSLE_RATE_LIMIT_REQUESTS: "20"
+      SSLE_RATE_LIMIT_WINDOW_SECONDS: "10"
+    depends_on:
+      - storage
+    ports:
+      - "5001:5001"
+
+  analytics:
+    build: .
+    command: uvicorn app.analytics:app --host 0.0.0.0 --port 5003
+    environment:
+      SERVICE_URL: http://analytics:5003
+      LOCATION: compose
+      STORAGE_URL: http://storage:5002
+      REGISTRY_URL: http://registry:5050
+      SSLE_RATE_LIMIT_REQUESTS: "20"
+      SSLE_RATE_LIMIT_WINDOW_SECONDS: "10"
+    depends_on:
+      - storage
+    ports:
+      - "5003:5003"
+
+  sensor:
+    build: .
+    command: uvicorn app.sensor:app --host 0.0.0.0 --port 5004
+    environment:
+      SERVICE_URL: http://sensor:5004
+      LOCATION: compose
+      INGESTION_URL: http://ingestion:5001
+      REGISTRY_URL: http://registry:5050
+      SENSOR_DEVICE_ID: sensor-001
+      SENSOR_INTERVAL_SECONDS: "5"
+      SENSOR_MIN_TEMPERATURE: "20"
+      SENSOR_MAX_TEMPERATURE: "30"
+    depends_on:
+      - registry
+      - ingestion
+    ports:
+      - "5004:5004"
+
+  prometheus:
+    image: prom/prometheus:v3.7.3
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+      - --web.enable-lifecycle
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/alerts.yml:/etc/prometheus/rules/alerts.yml:ro
+      - prometheus-data:/prometheus
+    depends_on:
+      - registry
+      - ingestion
+      - storage
+      - analytics
+      - sensor
+    ports:
+      - "9090:9090"
+
+volumes:
+  prometheus-data:
+  storage-data:

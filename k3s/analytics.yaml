@@ -1,0 +1,68 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: analytics
+  namespace: ssle-project
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: analytics
+  template:
+    metadata:
+      labels:
+        app: analytics
+    spec:
+      containers:
+        - name: analytics
+          image: ssle-project1:security-v1
+          imagePullPolicy: IfNotPresent
+          command: ["uvicorn", "app.analytics:app", "--host", "0.0.0.0", "--port", "5003"]
+          env:
+            - name: SERVICE_URL
+              value: http://analytics.ssle-project.svc.cluster.local:5003
+            - name: LOCATION
+              value: k3s
+            - name: STORAGE_URL
+              value: http://storage.ssle-project.svc.cluster.local:5002
+            - name: REGISTRY_URL
+              value: http://registry.ssle-project.svc.cluster.local:5050
+            - name: SSLE_RATE_LIMIT_REQUESTS
+              value: "20"
+            - name: SSLE_RATE_LIMIT_WINDOW_SECONDS
+              value: "10"
+          ports:
+            - name: http
+              containerPort: 5003
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 25m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: analytics
+  namespace: ssle-project
+spec:
+  selector:
+    app: analytics
+  ports:
+    - name: http
+      port: 5003
+      targetPort: http

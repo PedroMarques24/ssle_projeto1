@@ -1,0 +1,973 @@
+
+[1;36m================ SSLE Project 1 — execução completa ================[0m
+Este script reconstrói e reimplanta todo o laboratório (remove volumes, dados e o namespace ssle-project). Continuar? [y/N] 
+[1;36m================ 0. Reset e verificação do ambiente ================[0m
+
+[1;33m---> Verificar ferramentas necessárias[0m
+[0;32m[ OK ][0m incus, docker, python3 e curl disponíveis
+
+[1;33m---> Verificar ficheiros do projeto[0m
+[0;32m[ OK ][0m ficheiros do projeto presentes
+
+[1;33m---> Verificar containers Incus (Guiões 2 e 4)[0m
+[0;32m[ OK ][0m containers docker, k3s-master, k3s-node1 e wazuh-container existem
+
+[1;33m---> Reset: parar tudo o que possa estar a correr de execuções anteriores[0m
+[0;90m$ sudo docker compose down --volumes --remove-orphans 2>/dev/null || true[0m
+[0;90m$ sudo incus stop docker k3s-master k3s-node1 wazuh-container 2>/dev/null || true[0m
+[0;90m$ rm -f /tmp/ssle-project-img.tar[0m
+[0;32m[ OK ][0m ambiente limpo (compose em baixo, containers parados, sem artefactos)
+
+[1;36m================ 1. Ambiente e dependências ================[0m
+[0;90m$ . .venv/bin/activate && python -m pip install --upgrade pip[0m
+Requirement already satisfied: pip in ./.venv/lib/python3.14/site-packages (26.3)
+[0;90m$ . .venv/bin/activate && python -m pip install -e '.[test]'[0m
+Obtaining file:///home/kali/Documents/ssle/projeto
+  Installing build dependencies: started
+  Installing build dependencies: finished with status 'done'
+  Checking if build backend supports build_editable: started
+  Checking if build backend supports build_editable: finished with status 'done'
+  Getting requirements to build editable: started
+  Getting requirements to build editable: finished with status 'done'
+  Preparing editable metadata (pyproject.toml): started
+  Preparing editable metadata (pyproject.toml): finished with status 'done'
+Requirement already satisfied: fastapi<1,>=0.115 in ./.venv/lib/python3.14/site-packages (from ssle-project1==0.1.0) (0.164.0)
+Requirement already satisfied: httpx<1,>=0.27 in ./.venv/lib/python3.14/site-packages (from ssle-project1==0.1.0) (0.28.1)
+Requirement already satisfied: prometheus-client<1,>=0.21 in ./.venv/lib/python3.14/site-packages (from ssle-project1==0.1.0) (0.26.0)
+Requirement already satisfied: uvicorn<1,>=0.30 in ./.venv/lib/python3.14/site-packages (from uvicorn[standard]<1,>=0.30->ssle-project1==0.1.0) (0.54.0)
+Requirement already satisfied: pytest<9,>=8 in ./.venv/lib/python3.14/site-packages (from ssle-project1==0.1.0) (8.4.2)
+Requirement already satisfied: starlette>=1.6.0 in ./.venv/lib/python3.14/site-packages (from fastapi<1,>=0.115->ssle-project1==0.1.0) (1.10.0)
+Requirement already satisfied: anyio>=4.1.0 in ./.venv/lib/python3.14/site-packages (from fastapi<1,>=0.115->ssle-project1==0.1.0) (4.16.0)
+Requirement already satisfied: pydantic>=2.9.0 in ./.venv/lib/python3.14/site-packages (from fastapi<1,>=0.115->ssle-project1==0.1.0) (2.14.3)
+Requirement already satisfied: typing-extensions>=4.8.0 in ./.venv/lib/python3.14/site-packages (from fastapi<1,>=0.115->ssle-project1==0.1.0) (4.16.0)
+Requirement already satisfied: typing-inspection>=0.4.2 in ./.venv/lib/python3.14/site-packages (from fastapi<1,>=0.115->ssle-project1==0.1.0) (0.4.5)
+Requirement already satisfied: annotated-doc>=0.0.2 in ./.venv/lib/python3.14/site-packages (from fastapi<1,>=0.115->ssle-project1==0.1.0) (0.0.7)
+Requirement already satisfied: opentelemetry-api>=1.44.0 in ./.venv/lib/python3.14/site-packages (from fastapi<1,>=0.115->ssle-project1==0.1.0) (1.45.2)
+Requirement already satisfied: certifi in ./.venv/lib/python3.14/site-packages (from httpx<1,>=0.27->ssle-project1==0.1.0) (2026.10.23)
+Requirement already satisfied: httpcore==1.* in ./.venv/lib/python3.14/site-packages (from httpx<1,>=0.27->ssle-project1==0.1.0) (1.0.9)
+Requirement already satisfied: idna in ./.venv/lib/python3.14/site-packages (from httpx<1,>=0.27->ssle-project1==0.1.0) (3.20)
+Requirement already satisfied: h11>=0.16 in ./.venv/lib/python3.14/site-packages (from httpcore==1.*->httpx<1,>=0.27->ssle-project1==0.1.0) (0.16.0)
+Requirement already satisfied: iniconfig>=1 in ./.venv/lib/python3.14/site-packages (from pytest<9,>=8->ssle-project1==0.1.0) (2.3.1)
+Requirement already satisfied: packaging>=20 in ./.venv/lib/python3.14/site-packages (from pytest<9,>=8->ssle-project1==0.1.0) (26.3)
+Requirement already satisfied: pluggy<2,>=1.5 in ./.venv/lib/python3.14/site-packages (from pytest<9,>=8->ssle-project1==0.1.0) (1.7.0)
+Requirement already satisfied: pygments>=2.7.2 in ./.venv/lib/python3.14/site-packages (from pytest<9,>=8->ssle-project1==0.1.0) (2.21.0)
+Requirement already satisfied: click>=7.0 in ./.venv/lib/python3.14/site-packages (from uvicorn<1,>=0.30->uvicorn[standard]<1,>=0.30->ssle-project1==0.1.0) (8.5.1)
+Requirement already satisfied: httptools>=0.8.0 in ./.venv/lib/python3.14/site-packages (from uvicorn[standard]<1,>=0.30->ssle-project1==0.1.0) (0.9.0)
+Requirement already satisfied: python-dotenv>=0.13 in ./.venv/lib/python3.14/site-packages (from uvicorn[standard]<1,>=0.30->ssle-project1==0.1.0) (1.2.4)
+Requirement already satisfied: pyyaml>=5.1 in ./.venv/lib/python3.14/site-packages (from uvicorn[standard]<1,>=0.30->ssle-project1==0.1.0) (6.0.3)
+Requirement already satisfied: uvloop>=0.15.1 in ./.venv/lib/python3.14/site-packages (from uvicorn[standard]<1,>=0.30->ssle-project1==0.1.0) (0.23.0)
+Requirement already satisfied: watchfiles>=0.20 in ./.venv/lib/python3.14/site-packages (from uvicorn[standard]<1,>=0.30->ssle-project1==0.1.0) (1.3.0)
+Requirement already satisfied: websockets>=13.0 in ./.venv/lib/python3.14/site-packages (from uvicorn[standard]<1,>=0.30->ssle-project1==0.1.0) (17.4)
+Requirement already satisfied: annotated-types>=0.6.0 in ./.venv/lib/python3.14/site-packages (from pydantic>=2.9.0->fastapi<1,>=0.115->ssle-project1==0.1.0) (0.8.0)
+Requirement already satisfied: pydantic-core==2.50.4 in ./.venv/lib/python3.14/site-packages (from pydantic>=2.9.0->fastapi<1,>=0.115->ssle-project1==0.1.0) (2.50.4)
+Building wheels for collected packages: ssle-project1
+  Building editable for ssle-project1 (pyproject.toml): started
+  Building editable for ssle-project1 (pyproject.toml): finished with status 'done'
+  /tmp/pip-build-env-d0rzc0sa/overlay/lib/python3.14/site-packages/setuptools/command/editable_wheel.py:354: BuildBackendWarning: Editable installation.
+  !!
+  
+          ********************************************************************************
+          Please be careful with folders in your working directory with the same
+          name as your package as they may take precedence during imports.
+          ********************************************************************************
+  
+  !!
+    with strategy, WheelFile(wheel_path, "w") as wheel_obj:
+  Created wheel for ssle-project1: filename=ssle_project1-0.1.0-0.editable-py3-none-any.whl size=2866 sha256=fe015c5cc5efbf90c600506e5e1a611e7d02560d04c3902f34b2e3aac93c402f
+  Stored in directory: /tmp/pip-ephem-wheel-cache-41qq7yx2/wheels/fc/83/c1/3b0b472510b4a377b93bb81bd379f0b7b2e0968d42b0236973
+Successfully built ssle-project1
+Installing collected packages: ssle-project1
+  Attempting uninstall: ssle-project1
+    Found existing installation: ssle-project1 0.1.0
+    Uninstalling ssle-project1-0.1.0:
+      Successfully uninstalled ssle-project1-0.1.0
+Successfully installed ssle-project1-0.1.0
+
+[1;36m================ 2. Validar a fundação ================[0m
+[0;90m$ . .venv/bin/activate && python -m pytest[0m
+.........                                                                [100%]
+=============================== warnings summary ===============================
+.venv/lib/python3.14/site-packages/fastapi/testclient.py:1
+  /home/kali/Documents/ssle/projeto/.venv/lib/python3.14/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+app/registry.py:97
+  /home/kali/Documents/ssle/projeto/app/registry.py:97: DeprecationWarning: 
+          on_event is deprecated, use lifespan event handlers instead.
+  
+          Read more about it in the
+          [FastAPI docs for Lifespan Events](https://fastapi.tiangolo.com/advanced/events/).
+          
+    @app.on_event("startup")
+
+.venv/lib/python3.14/site-packages/fastapi/applications.py:4930
+.venv/lib/python3.14/site-packages/fastapi/applications.py:4930
+  /home/kali/Documents/ssle/projeto/.venv/lib/python3.14/site-packages/fastapi/applications.py:4930: DeprecationWarning: 
+          on_event is deprecated, use lifespan event handlers instead.
+  
+          Read more about it in the
+          [FastAPI docs for Lifespan Events](https://fastapi.tiangolo.com/advanced/events/).
+          
+    return self.router.on_event(event_type)  # ty: ignore[deprecated]
+
+app/registry.py:103
+  /home/kali/Documents/ssle/projeto/app/registry.py:103: DeprecationWarning: 
+          on_event is deprecated, use lifespan event handlers instead.
+  
+          Read more about it in the
+          [FastAPI docs for Lifespan Events](https://fastapi.tiangolo.com/advanced/events/).
+          
+    @app.on_event("shutdown")
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+9 passed, 5 warnings in 0.74s
+
+[1;36m================ 3. Arrancar a arquitetura local (Compose) ================[0m
+[0;90m$ sudo docker compose down --volumes[0m
+[0;90m$ docker compose config[0m
+name: projeto
+services:
+  analytics:
+    build:
+      context: /home/kali/Documents/ssle/projeto
+      dockerfile: Dockerfile
+    command:
+      - uvicorn
+      - app.analytics:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "5003"
+    depends_on:
+      storage:
+        condition: service_started
+        required: true
+    environment:
+      LOCATION: compose
+      REGISTRY_URL: http://registry:5050
+      SERVICE_URL: http://analytics:5003
+      SSLE_RATE_LIMIT_REQUESTS: "20"
+      SSLE_RATE_LIMIT_WINDOW_SECONDS: "10"
+      STORAGE_URL: http://storage:5002
+    networks:
+      default: null
+    ports:
+      - mode: ingress
+        target: 5003
+        published: "5003"
+        protocol: tcp
+  ingestion:
+    build:
+      context: /home/kali/Documents/ssle/projeto
+      dockerfile: Dockerfile
+    command:
+      - uvicorn
+      - app.ingestion:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "5001"
+    depends_on:
+      storage:
+        condition: service_started
+        required: true
+    environment:
+      LOCATION: compose
+      REGISTRY_URL: http://registry:5050
+      SERVICE_URL: http://ingestion:5001
+      SSLE_RATE_LIMIT_REQUESTS: "20"
+      SSLE_RATE_LIMIT_WINDOW_SECONDS: "10"
+      STORAGE_URL: http://storage:5002
+    networks:
+      default: null
+    ports:
+      - mode: ingress
+        target: 5001
+        published: "5001"
+        protocol: tcp
+  prometheus:
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+      - --web.enable-lifecycle
+    depends_on:
+      analytics:
+        condition: service_started
+        required: true
+      ingestion:
+        condition: service_started
+        required: true
+      registry:
+        condition: service_started
+        required: true
+      sensor:
+        condition: service_started
+        required: true
+      storage:
+        condition: service_started
+        required: true
+    image: prom/prometheus:v3.7.3
+    networks:
+      default: null
+    ports:
+      - mode: ingress
+        target: 9090
+        published: "9090"
+        protocol: tcp
+    volumes:
+      - type: bind
+        source: /home/kali/Documents/ssle/projeto/prometheus/prometheus.yml
+        target: /etc/prometheus/prometheus.yml
+        read_only: true
+        bind:
+          create_host_path: true
+      - type: bind
+        source: /home/kali/Documents/ssle/projeto/prometheus/alerts.yml
+        target: /etc/prometheus/rules/alerts.yml
+        read_only: true
+        bind:
+          create_host_path: true
+      - type: volume
+        source: prometheus-data
+        target: /prometheus
+        volume: {}
+  registry:
+    build:
+      context: /home/kali/Documents/ssle/projeto
+      dockerfile: Dockerfile
+    command:
+      - uvicorn
+      - app.registry:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "5050"
+    environment:
+      LOCATION: compose
+      SERVICE_URL: http://registry:5050
+    networks:
+      default: null
+    ports:
+      - mode: ingress
+        target: 5050
+        published: "5050"
+        protocol: tcp
+  sensor:
+    build:
+      context: /home/kali/Documents/ssle/projeto
+      dockerfile: Dockerfile
+    command:
+      - uvicorn
+      - app.sensor:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "5004"
+    depends_on:
+      ingestion:
+        condition: service_started
+        required: true
+      registry:
+        condition: service_started
+        required: true
+    environment:
+      INGESTION_URL: http://ingestion:5001
+      LOCATION: compose
+      REGISTRY_URL: http://registry:5050
+      SENSOR_DEVICE_ID: sensor-001
+      SENSOR_INTERVAL_SECONDS: "5"
+      SENSOR_MAX_TEMPERATURE: "30"
+      SENSOR_MIN_TEMPERATURE: "20"
+      SERVICE_URL: http://sensor:5004
+    networks:
+      default: null
+    ports:
+      - mode: ingress
+        target: 5004
+        published: "5004"
+        protocol: tcp
+  storage:
+    build:
+      context: /home/kali/Documents/ssle/projeto
+      dockerfile: Dockerfile
+    command:
+      - uvicorn
+      - app.storage:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "5002"
+    environment:
+      DATABASE_PATH: /data/temperatures.db
+      LOCATION: compose
+      REGISTRY_URL: http://registry:5050
+      SERVICE_URL: http://storage:5002
+    networks:
+      default: null
+    ports:
+      - mode: ingress
+        target: 5002
+        published: "5002"
+        protocol: tcp
+    volumes:
+      - type: volume
+        source: storage-data
+        target: /data
+        volume: {}
+networks:
+  default:
+    name: projeto_default
+volumes:
+  prometheus-data:
+    name: projeto_prometheus-data
+  storage-data:
+    name: projeto_storage-data
+[0;90m$ sudo docker compose up --build -d[0m
+#1 [internal] load local bake definitions
+#1 reading from stdin 2.28kB done
+#1 DONE 0.0s
+
+#2 [ingestion internal] load build definition from Dockerfile
+#2 transferring dockerfile: 179B 0.0s done
+#2 DONE 0.1s
+
+#3 [analytics internal] load metadata for docker.io/library/python:3.12-slim
+#3 DONE 1.3s
+
+#4 [storage internal] load .dockerignore
+#4 transferring context: 193B done
+#4 DONE 0.0s
+
+#5 [registry 1/5] FROM docker.io/library/python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b
+#5 DONE 0.0s
+
+#6 [storage internal] load build context
+#6 transferring context: 950B 0.0s done
+#6 DONE 0.0s
+
+#7 [registry 2/5] WORKDIR /app
+#7 CACHED
+
+#8 [registry 3/5] COPY pyproject.toml .
+#8 CACHED
+
+#9 [registry 4/5] COPY app ./app
+#9 CACHED
+
+#10 [registry 5/5] RUN pip install --no-cache-dir .
+#10 CACHED
+
+#11 [ingestion] exporting to image
+#11 exporting layers done
+#11 writing image sha256:dbebadbe49659ca18fb17c713c46f1a8eb97fb4e17a78bb793fb0e32430e798e
+#11 ...
+
+#12 [storage] exporting to image
+#12 exporting layers done
+#12 writing image sha256:b4595e9d7ca7050db26f349fe0ddb9f5d99b82255abf7421dce0d4fad8af820b done
+#12 naming to docker.io/library/projeto-storage done
+#12 DONE 0.1s
+
+#13 [registry] exporting to image
+#13 exporting layers done
+#13 writing image sha256:fc6c8bc19f336d0d5f3d95aaffc9e8bf046231875cdacadc127e5fd86ccebd1a done
+#13 naming to docker.io/library/projeto-registry 0.0s done
+#13 DONE 0.1s
+
+#14 [analytics] exporting to image
+#14 exporting layers done
+#14 writing image sha256:b3f37f827e2302d310e24a483b527df1f13601fffea28d155539cdcdb765503a 0.0s done
+#14 naming to docker.io/library/projeto-analytics 0.0s done
+#14 DONE 0.1s
+
+#11 [ingestion] exporting to image
+#11 writing image sha256:dbebadbe49659ca18fb17c713c46f1a8eb97fb4e17a78bb793fb0e32430e798e 0.0s done
+#11 naming to docker.io/library/projeto-ingestion 0.1s done
+#11 DONE 0.2s
+
+#15 [sensor] exporting to image
+#15 exporting layers done
+#15 writing image sha256:3d7715b80a64fda36fc0dd3dff7cee6767be446a583b5db9ae3fa924c98ef099 0.0s done
+#15 naming to docker.io/library/projeto-sensor 0.0s done
+#15 DONE 0.2s
+
+#16 [storage] resolving provenance for metadata file
+#16 DONE 0.2s
+
+#17 [registry] resolving provenance for metadata file
+#17 DONE 0.2s
+
+#18 [sensor] resolving provenance for metadata file
+#18 DONE 0.1s
+
+#19 [ingestion] resolving provenance for metadata file
+#19 DONE 0.1s
+
+#20 [analytics] resolving provenance for metadata file
+#20 DONE 0.0s
+ projeto-registry  Built
+ projeto-storage  Built
+ projeto-ingestion  Built
+ projeto-sensor  Built
+ projeto-analytics  Built
+ Network projeto_default  Creating
+ Network projeto_default  Created
+ Volume projeto_prometheus-data  Creating
+ Volume projeto_prometheus-data  Created
+ Volume projeto_storage-data  Creating
+ Volume projeto_storage-data  Created
+ Container projeto-registry-1  Creating
+ Container projeto-storage-1  Creating
+ Container projeto-registry-1  Created
+ Container projeto-storage-1  Created
+ Container projeto-analytics-1  Creating
+ Container projeto-ingestion-1  Creating
+ Container projeto-analytics-1  Created
+ Container projeto-ingestion-1  Created
+ Container projeto-sensor-1  Creating
+ Container projeto-sensor-1  Created
+ Container projeto-prometheus-1  Creating
+ Container projeto-prometheus-1  Created
+ Container projeto-storage-1  Starting
+ Container projeto-registry-1  Starting
+ Container projeto-storage-1  Started
+ Container projeto-analytics-1  Starting
+ Container projeto-ingestion-1  Starting
+ Container projeto-registry-1  Started
+ Container projeto-analytics-1  Started
+ Container projeto-ingestion-1  Started
+ Container projeto-sensor-1  Starting
+ Container projeto-sensor-1  Started
+ Container projeto-prometheus-1  Starting
+ Container projeto-prometheus-1  Started
+[0;90m$ sudo docker compose ps[0m
+NAME                   IMAGE                    COMMAND                  SERVICE      CREATED         STATUS         PORTS
+projeto-analytics-1    projeto-analytics        "uvicorn app.analyti…"   analytics    6 seconds ago   Up 4 seconds   5001-5002/tcp, 5004/tcp, 5050/tcp, 0.0.0.0:5003->5003/tcp, [::]:5003->5003/tcp
+projeto-ingestion-1    projeto-ingestion        "uvicorn app.ingesti…"   ingestion    6 seconds ago   Up 4 seconds   5002-5004/tcp, 0.0.0.0:5001->5001/tcp, [::]:5001->5001/tcp, 5050/tcp
+projeto-prometheus-1   prom/prometheus:v3.7.3   "/bin/prometheus --c…"   prometheus   5 seconds ago   Up 2 seconds   0.0.0.0:9090->9090/tcp, [::]:9090->9090/tcp
+projeto-registry-1     projeto-registry         "uvicorn app.registr…"   registry     6 seconds ago   Up 5 seconds   5001-5004/tcp, 0.0.0.0:5050->5050/tcp, [::]:5050->5050/tcp
+projeto-sensor-1       projeto-sensor           "uvicorn app.sensor:…"   sensor       6 seconds ago   Up 3 seconds   5001-5003/tcp, 5050/tcp, 0.0.0.0:5004->5004/tcp, [::]:5004->5004/tcp
+projeto-storage-1      projeto-storage          "uvicorn app.storage…"   storage      6 seconds ago   Up 5 seconds   5001/tcp, 5003-5004/tcp, 5050/tcp, 0.0.0.0:5002->5002/tcp, [::]:5002->5002/tcp
+
+[1;33m---> Aguardar http://localhost:5050/services[0m
+[0;32m[ OK ][0m http://localhost:5050/services respondeu
+[0;90m$ curl -fsS http://localhost:5050/services[0m
+[{"name":"ingestion","url":"http://ingestion:5001","location":"compose","last_seen":"2026-11-22T19:52:31.475303+00:00"},{"name":"analytics","url":"http://analytics:5003","location":"compose","last_seen":"2026-11-22T19:52:31.491784+00:00"},{"name":"storage","url":"http://storage:5002","location":"compose","last_seen":"2026-11-22T19:52:31.541948+00:00"},{"name":"sensor","url":"http://sensor:5004","location":"compose","last_seen":"2026-11-22T19:52:31.833150+00:00"}]
+[1;36m================ 4. Verificar os serviços ================[0m
+
+[1;33m---> Aguardar http://localhost:5050/healthz[0m
+[0;32m[ OK ][0m http://localhost:5050/healthz respondeu
+[0;90m$ curl -fsS http://localhost:5050/healthz[0m
+{"status":"ok","service":"registry"}
+[1;33m---> Aguardar http://localhost:5001/healthz[0m
+[0;32m[ OK ][0m http://localhost:5001/healthz respondeu
+[0;90m$ curl -fsS http://localhost:5001/healthz[0m
+{"status":"ok","service":"ingestion"}
+[1;33m---> Aguardar http://localhost:5002/healthz[0m
+[0;32m[ OK ][0m http://localhost:5002/healthz respondeu
+[0;90m$ curl -fsS http://localhost:5002/healthz[0m
+{"status":"ok","service":"storage"}
+[1;33m---> Aguardar http://localhost:5003/healthz[0m
+[0;32m[ OK ][0m http://localhost:5003/healthz respondeu
+[0;90m$ curl -fsS http://localhost:5003/healthz[0m
+{"status":"ok","service":"analytics"}
+[1;33m---> Aguardar http://localhost:5004/healthz[0m
+[0;32m[ OK ][0m http://localhost:5004/healthz respondeu
+[0;90m$ curl -fsS http://localhost:5004/healthz[0m
+{"status":"ok","service":"sensor"}
+[1;36m================ 5. Enviar uma leitura e consultar analytics ================[0m
+[0;90m$ curl -fsS -X POST http://localhost:5001/ingest -H 'Content-Type: application/json' -d '{"device_id":"sensor-001","temperature":24.5}'[0m
+{"stored":true,"reading":{"id":2,"device_id":"sensor-001","temperature":24.5,"timestamp":"2026-11-22T19:52:32.576334+00:00"},"reputation":100.0}
+[1;33m---> Aguardar http://localhost:5003/average[0m
+[0;32m[ OK ][0m http://localhost:5003/average respondeu
+[0;90m$ curl -fsS http://localhost:5003/average[0m
+{"average_temperature":24.405}
+[1;36m================ 6. Métricas diretas ================[0m
+[0;90m$ curl -fsS http://localhost:5001/metrics | head -5[0m
+# HELP python_gc_objects_collected_total Objects collected during gc
+# TYPE python_gc_objects_collected_total counter
+python_gc_objects_collected_total{generation="0"} 379.0
+python_gc_objects_collected_total{generation="1"} 163.0
+python_gc_objects_collected_total{generation="2"} 0.0
+[0;90m$ curl -fsS http://localhost:5002/metrics | head -5[0m
+# HELP python_gc_objects_collected_total Objects collected during gc
+# TYPE python_gc_objects_collected_total counter
+python_gc_objects_collected_total{generation="0"} 381.0
+python_gc_objects_collected_total{generation="1"} 184.0
+python_gc_objects_collected_total{generation="2"} 0.0
+[0;90m$ curl -fsS http://localhost:5003/metrics | head -5[0m
+# HELP python_gc_objects_collected_total Objects collected during gc
+# TYPE python_gc_objects_collected_total counter
+python_gc_objects_collected_total{generation="0"} 355.0
+python_gc_objects_collected_total{generation="1"} 163.0
+python_gc_objects_collected_total{generation="2"} 0.0
+[0;90m$ curl -fsS http://localhost:5004/metrics | head -5[0m
+# HELP python_gc_objects_collected_total Objects collected during gc
+# TYPE python_gc_objects_collected_total counter
+python_gc_objects_collected_total{generation="0"} 355.0
+python_gc_objects_collected_total{generation="1"} 163.0
+python_gc_objects_collected_total{generation="2"} 0.0
+
+[1;36m================ 7. Prometheus ================[0m
+
+[1;33m---> Aguardar http://localhost:9090/-/ready[0m
+[0;32m[ OK ][0m http://localhost:9090/-/ready respondeu
+[0;90m$ curl -fsS 'http://localhost:9090/api/v1/query?query=up' | head -3[0m
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{"__name__":"up","instance":"sensor:5004","job":"ssle-services","location":"compose"},"value":[1795377173.053,"1"]},{"metric":{"__name__":"up","instance":"prometheus:9090","job":"prometheus","location":"compose"},"value":[1795377173.053,"1"]},{"metric":{"__name__":"up","instance":"registry:5050","job":"ssle-services","location":"compose"},"value":[1795377173.053,"1"]},{"metric":{"__name__":"up","instance":"storage:5002","job":"ssle-services","location":"compose"},"value":[1795377173.053,"1"]},{"metric":{"__name__":"up","instance":"ingestion:5001","job":"ssle-services","location":"compose"},"value":[1795377173.053,"1"]},{"metric":{"__name__":"up","instance":"analytics:5003","job":"ssle-services","location":"compose"},"value":[1795377173.053,"1"]}]}}[0;90m$ curl -fsS 'http://localhost:9090/api/v1/rules' | head -3[0m
+{"status":"success","data":{"groups":[{"name":"ssle-service-health","file":"/etc/prometheus/rules/alerts.yml","rules":[{"state":"inactive","name":"ServiceDown","query":"up{job=\"ssle-services\"} == 0","duration":30,"keepFiringFor":0,"labels":{"severity":"critical"},"annotations":{"description":"Prometheus could not scrape {{ $labels.instance }} for at least 30 seconds.","summary":"SSLE service is unreachable"},"alerts":[],"health":"ok","evaluationTime":0.000208837,"lastEvaluation":"2026-11-22T19:52:42.717759726Z","type":"alerting"},{"state":"inactive","name":"HighHttpErrorRate","query":"sum by (service) (rate(service_http_requests_total{status=~\"5..\"}[5m])) / sum by (service) (rate(service_http_requests_total[5m])) \u003e 0.05","duration":60,"keepFiringFor":0,"labels":{"severity":"warning"},"annotations":{"description":"More than 5% of requests returned HTTP 5xx over the last 5 minutes.","summary":"High HTTP 5xx rate on {{ $labels.service }}"},"alerts":[],"health":"ok","evaluationTime":0.000135048,"lastEvaluation":"2026-11-22T19:52:42.717971525Z","type":"alerting"},{"state":"inactive","name":"HighHttpLatency","query":"histogram_quantile(0.95, sum by (service, le) (rate(service_http_request_duration_seconds_bucket[5m]))) \u003e 1","duration":120,"keepFiringFor":0,"labels":{"severity":"warning"},"annotations":{"description":"The 95th-percentile HTTP latency exceeded 1 second for 2 minutes.","summary":"High p95 latency on {{ $labels.service }}"},"alerts":[],"health":"ok","evaluationTime":0.000112646,"lastEvaluation":"2026-11-22T19:52:42.718109445Z","type":"alerting"},{"state":"inactive","name":"HttpRateLimitTriggered","query":"sum by (service) (rate(service_http_rate_limited_total[1m])) \u003e 0","duration":10,"keepFiringFor":0,"labels":{"severity":"warning"},"annotations":{"description":"The service rejected requests from a source exceeding the configured per-IP request window.","summary":"HTTP rate limiting active on {{ $labels.service }}"},"alerts":[],"health":"ok","evaluationTime":0.000023567,"lastEvaluation":"2026-11-22T19:52:42.718224003Z","type":"alerting"},{"state":"inactive","name":"ShellshockAttackDetected","query":"sum by (service) (rate(service_security_events_total{threat=\"shellshock\"}[1m])) \u003e 0","duration":0,"keepFiringFor":0,"labels":{"severity":"critical"},"annotations":{"description":"The service intercepted a Shellshock code execution attempt in incoming HTTP headers.","summary":"Shellshock exploit attempt detected on {{ $labels.service }}"},"alerts":[],"health":"ok","evaluationTime":0.000030804,"lastEvaluation":"2026-11-22T19:52:42.718249928Z","type":"alerting"},{"state":"inactive","name":"TelemetryFraudDetected","query":"sum by (service) (rate(service_security_events_total{threat=\"telemetry_fraud\"}[1m])) \u003e 0","duration":0,"keepFiringFor":0,"labels":{"severity":"warning"},"annotations":{"description":"Ingestion service flagged and rejected fraudulent sensor readings based on heuristic reputation scoring.","summary":"Telemetry fraud or data poisoning detected on {{ $labels.service }}"},"alerts":[],"health":"ok","evaluationTime":0.000021747,"lastEvaluation":"2026-11-22T19:52:42.718282014Z","type":"alerting"},{"state":"inactive","name":"ElevatedHttpRequestRate","query":"sum by (service) (rate(service_http_requests_total[1m])) \u003e 1","duration":60,"keepFiringFor":0,"labels":{"severity":"info"},"annotations":{"description":"The service received more than one request per second for one minute; correlate with the bounded experiment.","summary":"Elevated HTTP request rate on {{ $labels.service }}"},"alerts":[],"health":"ok","evaluationTime":0.000026311,"lastEvaluation":"2026-11-22T19:52:42.718304991Z","type":"alerting"}],"interval":15,"limit":0,"evaluationTime":0.000598921,"lastEvaluation":"2026-11-22T19:52:42.717733574Z"}]}}Abrir http://localhost:9090 (Targets/Rules) e confirmar targets UP (Enter para continuar) 
+[1;36m================ 8. Deploy no Incus/K3s ================[0m
+[0;90m$ sudo docker compose down --volumes[0m
+ Container projeto-prometheus-1  Stopping
+ Container projeto-prometheus-1  Stopped
+ Container projeto-prometheus-1  Removing
+ Container projeto-prometheus-1  Removed
+ Container projeto-sensor-1  Stopping
+ Container projeto-analytics-1  Stopping
+ Container projeto-sensor-1  Stopped
+ Container projeto-sensor-1  Removing
+ Container projeto-sensor-1  Removed
+ Container projeto-registry-1  Stopping
+ Container projeto-ingestion-1  Stopping
+ Container projeto-analytics-1  Stopped
+ Container projeto-analytics-1  Removing
+ Container projeto-analytics-1  Removed
+ Container projeto-registry-1  Stopped
+ Container projeto-registry-1  Removing
+ Container projeto-registry-1  Removed
+ Container projeto-ingestion-1  Stopped
+ Container projeto-ingestion-1  Removing
+ Container projeto-ingestion-1  Removed
+ Container projeto-storage-1  Stopping
+ Container projeto-storage-1  Stopped
+ Container projeto-storage-1  Removing
+ Container projeto-storage-1  Removed
+ Volume projeto_prometheus-data  Removing
+ Network projeto_default  Removing
+ Volume projeto_storage-data  Removing
+ Volume projeto_prometheus-data  Removed
+ Volume projeto_storage-data  Removed
+ Network projeto_default  Removed
+[0;90m$ sudo sysctl -w vm.overcommit_memory=1[0m
+vm.overcommit_memory = 1
+[0;90m$ sudo sysctl -w kernel.panic=10[0m
+kernel.panic = 10
+[0;90m$ sudo sysctl -w kernel.panic_on_oops=1[0m
+kernel.panic_on_oops = 1
+[0;90m$ sudo incus start docker k3s-master k3s-node1 2>/dev/null || true[0m
+
+[1;33m---> Aguardar Docker no container docker[0m
+[0;32m[ OK ][0m docker pronto
+[0;90m$ sudo incus exec k3s-master -- systemctl start k3s[0m
+time="2026-11-22T14:54:22-05:00" level=warning msg="Failed to write close message" err="write unix @->/var/lib/incus/unix.socket: write: broken pipe"
+[0;90m$ sudo incus exec k3s-node1 -- systemctl start k3s-agent[0m
+time="2026-11-22T14:54:51-05:00" level=warning msg="Failed to write close message" err="write unix @->/var/lib/incus/unix.socket: write: broken pipe"
+
+[1;33m---> Aguardar unidade k3s em k3s-master[0m
+[0;32m[ OK ][0m k3s ativo em k3s-master
+
+[1;33m---> Aguardar unidade k3s-agent em k3s-node1[0m
+[0;32m[ OK ][0m k3s-agent ativo em k3s-node1
+
+[1;33m---> Aguardar nós K3s Ready[0m
+[0;32m[ OK ][0m dois nós Ready
+NAME         STATUS   ROLES           AGE   VERSION
+k3s-master   Ready    control-plane   31d   v1.36.5+k3s1
+k3s-node1    Ready    <none>          31d   v1.36.5+k3s1
+
+[1;33m---> Construir imagem ssle-project1:security-v1 no container docker[0m
+[0;90m$ sudo incus exec docker -- rm -rf /tmp/ssle-project[0m
+time="2026-11-22T14:54:55-05:00" level=warning msg="Failed to write close message" err="write unix @->/var/lib/incus/unix.socket: write: broken pipe"
+[0;90m$ sudo incus exec docker -- mkdir -p /tmp/ssle-project[0m
+[0;90m$ sudo incus file push Dockerfile docker/tmp/ssle-project/Dockerfile[0m
+Pushing Dockerfile to /tmp/ssle-project/Dockerfile: 100% (140B/s)                                                                  [0;90m$ sudo incus file push pyproject.toml docker/tmp/ssle-project/pyproject.toml[0m
+Pushing pyproject.toml to /tmp/ssle-project/pyproject.toml: 100% (540B/s)                                                                          [0;90m$ sudo incus file push -r app docker/tmp/ssle-project/app[0m
+Pushing /home/kali/Documents/ssle/projeto/app/__init__.py to /tmp/ssle-project/app/__init__.py: 100% (42B/s)                                                                                                             Pushing /home/kali/Documents/ssle/projeto/app/__pycache__/__init__.cpython-314.pyc to /tmp/ssle-project/app/__pycache__/__init__.cpython-314.pyc: 100% (164B/s)                                                                                                                                                                Pushing /home/kali/Documents/ssle/projeto/app/__pycache__/analytics.cpython-314.pyc to /tmp/ssle-project/app/__pycache__/analytics.cpython-314.pyc: 100% (1.98kB/s)                                                                                                                                                                    Pushing /home/kali/Documents/ssle/projeto/app/__pycache__/config.cpython-314.pyc to /tmp/ssle-project/app/__pycache__/config.cpython-314.pyc: 100% (2.01kB/s)                                                                                                                                                              Pushing /home/kali/Documents/ssle/projeto/app/__pycache__/ingestion.cpython-314.pyc to /tmp/ssle-project/app/__pycache__/ingestion.cpython-314.pyc: 100% (7.78kB/s)                                                                                                                                                                    Pushing /home/kali/Documents/ssle/projeto/app/__pycache__/metrics.cpython-314.pyc to /tmp/ssle-project/app/__pycache__/metrics.cpython-314.pyc: 100% (1.62kB/s)                                                                                                                                                                Pushing /home/kali/Documents/ssle/projeto/app/__pycache__/observability.cpython-314.pyc to /tmp/ssle-project/app/__pycache__/observability.cpython-314.pyc: 100% (12.69kB/s)                                                                                                                                                                             Pushing /home/kali/Documents/ssle/projeto/app/__pycache__/registry.cpython-314.pyc to /tmp/ssle-project/app/__pycache__/registry.cpython-314.pyc: 100% (8.37kB/s)                                                                                                                                                                  Pushing /home/kali/Documents/ssle/projeto/app/__pycache__/sensor.cpython-314.pyc to /tmp/ssle-project/app/__pycache__/sensor.cpython-314.pyc: 100% (5.98kB/s)                                                                                                                                                              Pushing /home/kali/Documents/ssle/projeto/app/__pycache__/storage.cpython-314.pyc to /tmp/ssle-project/app/__pycache__/storage.cpython-314.pyc: 100% (6.81kB/s)                                                                                                                                                                Pushing /home/kali/Documents/ssle/projeto/app/analytics.py to /tmp/ssle-project/app/analytics.py: 100% (984B/s)                                                                                                                Pushing /home/kali/Documents/ssle/projeto/app/config.py to /tmp/ssle-project/app/config.py: 100% (743B/s)                                                                                                          Pushing /home/kali/Documents/ssle/projeto/app/ingestion.py to /tmp/ssle-project/app/ingestion.py: 100% (5.50kB/s)                                                                                                                  Pushing /home/kali/Documents/ssle/projeto/app/metrics.py to /tmp/ssle-project/app/metrics.py: 100% (1.38kB/s)                                                                                                              Pushing /home/kali/Documents/ssle/projeto/app/observability.py to /tmp/ssle-project/app/observability.py: 100% (6.82kB/s)                                                                                                                          Pushing /home/kali/Documents/ssle/projeto/app/registry.py to /tmp/ssle-project/app/registry.py: 100% (2.97kB/s)                                                                                                                Pushing /home/kali/Documents/ssle/projeto/app/sensor.py to /tmp/ssle-project/app/sensor.py: 100% (3.05kB/s)                                                                                                            Pushing /home/kali/Documents/ssle/projeto/app/storage.py to /tmp/ssle-project/app/storage.py: 100% (3.32kB/s)                                                                                                              [0;90m$ sudo incus exec docker -- docker build -t ssle-project1:security-v1 /tmp/ssle-project[0m
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 DONE 0.0s
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 179B 0.0s done
+#1 DONE 0.1s
+
+#2 [internal] load metadata for docker.io/library/python:3.12-slim
+#2 DONE 2.2s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.1s
+
+#4 [1/5] FROM docker.io/library/python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b
+#4 resolve docker.io/library/python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b 0.1s done
+#4 DONE 0.1s
+
+#5 [internal] load build context
+#5 transferring context: 73.92kB 0.0s done
+#5 DONE 0.1s
+
+#6 [4/5] COPY app ./app
+#6 CACHED
+
+#7 [2/5] WORKDIR /app
+#7 CACHED
+
+#8 [3/5] COPY pyproject.toml .
+#8 CACHED
+
+#9 [5/5] RUN pip install --no-cache-dir .
+#9 CACHED
+
+#10 exporting to image
+#10 exporting layers 0.0s done
+#10 exporting manifest sha256:c568ada462fe92fa621e4c8250059fbbe746ba62e6541b57802df303c0dd8fdb 0.0s done
+#10 exporting config sha256:fd12baaa46d838a2712a39b23b3d37deb2e4fb66f76d5b54c78d61a943635e13 0.0s done
+#10 exporting attestation manifest sha256:905e4ea475834b311f40496e5c4b2af2c5f2144b82ed19797c258f4575ec19c6 0.1s done
+#10 exporting manifest list sha256:fcc397f479f2fd9bd6409a13dd3d5564d99d355e8e899ac8fe82b67f1bd1a117
+#10 exporting manifest list sha256:fcc397f479f2fd9bd6409a13dd3d5564d99d355e8e899ac8fe82b67f1bd1a117 0.1s done
+#10 naming to docker.io/library/ssle-project1:security-v1 0.0s done
+#10 unpacking to docker.io/library/ssle-project1:security-v1 0.0s done
+#10 DONE 0.5s
+[0;90m$ sudo incus exec docker -- docker save ssle-project1:security-v1 -o /tmp/ssle-project-img.tar[0m
+time="2026-11-22T14:55:20-05:00" level=warning msg="Failed to write close message" err="write unix @->/var/lib/incus/unix.socket: write: broken pipe"
+[0;34m[INFO][0m transferir e importar imagem nos dois nós
+[0;90m$ sudo incus file pull docker/tmp/ssle-project-img.tar /tmp/ssle-project-img.tar[0m
+Pulling /tmp/ssle-project-img.tar from /tmp/ssle-project-img.tar: 24.87MB (24.78MB/s)                                                                                      [0;90m$ sudo incus file push /tmp/ssle-project-img.tar k3s-master/root/ssle-project-img.tar[0m
+Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 2% (61.28MB/s)                                                                                Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 3% (61.28MB/s)                                                                                Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 4% (61.28MB/s)                                                                                Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 5% (61.28MB/s)                                                                                Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 6% (61.28MB/s)                                                                                Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 7% (61.28MB/s)                                                                                Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 8% (61.28MB/s)                                                                                Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 9% (61.28MB/s)Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 10% (61.28MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 11% (61.28MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 12% (61.28MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 13% (59.86MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 14% (59.07MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 15% (60.98MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 17% (61.28MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 18% (61.28MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 19% (61.28MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 20% (59.08MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 21% (59.58MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 22% (60.37MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 23% (61.28MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 24% (59.63MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 25% (57.78MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 26% (55.12MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 27% (51.13MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 28% (49.08MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 29% (48.67MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 30% (47.94MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 32% (47.50MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 33% (46.34MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 34% (42.85MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 35% (43.88MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 36% (42.08MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 37% (42.81MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 38% (43.56MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 39% (42.40MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 40% (42.38MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 41% (42.05MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 42% (42.54MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 43% (42.46MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 44% (42.11MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 45% (42.71MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 46% (43.42MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 48% (43.93MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 49% (44.56MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 50% (45.12MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 51% (45.63MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 52% (45.74MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 53% (45.54MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 54% (46.25MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 55% (47.11MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 56% (47.99MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 57% (48.88MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 58% (49.77MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 59% (50.13MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 60% (49.44MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 61% (47.72MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 63% (47.14MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 64% (47.65MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 65% (48.04MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 66% (48.55MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 67% (48.14MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 68% (48.36MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 69% (48.66MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 70% (49.16MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 71% (49.62MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 72% (49.94MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 73% (49.94MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 74% (50.49MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 75% (51.03MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 76% (51.44MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 78% (51.88MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 79% (51.56MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 80% (50.51MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 81% (49.82MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 82% (49.82MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 83% (49.83MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 84% (49.29MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 85% (48.78MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 86% (48.80MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 87% (48.91MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 88% (48.87MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 89% (48.68MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 90% (48.49MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 91% (48.63MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 92% (48.68MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 94% (48.42MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 95% (48.61MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 96% (48.12MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 97% (47.57MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 98% (46.95MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 99% (45.61MB/s)Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 100% (45.03MB/s)                                                                                  [0;90m$ sudo incus file push /tmp/ssle-project-img.tar k3s-node1/root/ssle-project-img.tar[0m
+Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 2% (61.28MB/s)                                                                                Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 3% (61.28MB/s)                                                                                Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 4% (20.36MB/s)                                                                                Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 5% (23.60MB/s)                                                                                Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 6% (25.23MB/s)                                                                                Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 7% (27.96MB/s)                                                                                Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 8% (28.97MB/s)                                                                                Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 9% (25.84MB/s)Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 10% (26.74MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 11% (27.89MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 12% (29.71MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 13% (29.78MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 14% (29.60MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 15% (28.95MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 17% (27.58MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 18% (26.96MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 19% (25.80MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 20% (26.34MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 21% (27.71MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 22% (29.10MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 23% (30.49MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 24% (30.48MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 25% (30.13MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 26% (29.76MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 27% (29.35MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 28% (29.29MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 29% (29.92MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 30% (29.58MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 32% (29.64MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 33% (30.23MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 34% (31.07MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 35% (31.02MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 36% (31.32MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 37% (29.87MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 38% (28.23MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 39% (28.10MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 40% (27.69MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 41% (26.55MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 42% (25.16MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 43% (24.79MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 44% (24.84MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 45% (24.18MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 46% (24.51MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 48% (23.64MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 49% (23.19MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 50% (22.46MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 51% (22.06MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 52% (21.48MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 53% (20.65MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 54% (20.70MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 55% (20.20MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 56% (19.66MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 57% (19.64MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 58% (19.73MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 59% (19.53MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 60% (19.62MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 61% (19.24MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 63% (19.02MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 64% (18.80MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 65% (18.91MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 66% (19.10MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 67% (19.08MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 68% (19.12MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 69% (19.02MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 70% (18.70MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 71% (18.79MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 72% (18.75MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 73% (18.88MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 74% (19.05MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 75% (19.24MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 76% (19.32MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 78% (19.49MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 79% (19.70MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 80% (19.92MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 81% (19.91MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 82% (20.09MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 83% (20.20MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 84% (20.26MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 85% (20.45MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 86% (20.54MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 87% (20.58MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 88% (20.66MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 89% (20.68MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 90% (20.81MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 91% (20.97MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 92% (21.07MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 94% (21.27MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 95% (21.30MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 96% (21.42MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 97% (21.57MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 98% (21.74MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 99% (21.84MB/s)Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 100% (21.94MB/s)                                                                                  [0;90m$ sudo incus exec k3s-master -- k3s ctr --address /run/k3s/containerd/containerd.sock -n k8s.io images import /root/ssle-project-img.tar[0m
+docker.io/library/ssle project1:security	saved	
+application/vnd.oci.image.index.v1+json sha256:fcc397f479f2fd9bd6409a13dd3d5564d99d355e8e899ac8fe82b67f1bd1a117
+Importing	elapsed: 10.9s	total:   0.0 B	(0.0 B/s)	
+[0;90m$ sudo incus exec k3s-node1 -- k3s ctr --address /run/k3s/containerd/containerd.sock -n k8s.io images import /root/ssle-project-img.tar[0m
+docker.io/library/ssle project1:security	saved	
+application/vnd.oci.image.index.v1+json sha256:fcc397f479f2fd9bd6409a13dd3d5564d99d355e8e899ac8fe82b67f1bd1a117
+Importing	elapsed: 7.9 s	total:   0.0 B	(0.0 B/s)	
+time="2026-11-22T14:55:49-05:00" level=warning msg="Failed to write close message" err="write unix @->/var/lib/incus/unix.socket: write: broken pipe"
+[0;32m[ OK ][0m imagem security-v1 importada nos dois nós
+
+[1;33m---> Remover namespace anterior (se existir de execuções passadas)[0m
+[0;90m$ sudo incus exec k3s-master -- k3s kubectl delete namespace ssle-project --ignore-not-found --wait=true[0m
+namespace "ssle-project" deleted
+time="2026-11-22T14:56:24-05:00" level=warning msg="Failed to write close message" err="write unix @->/var/lib/incus/unix.socket: write: broken pipe"
+
+[1;33m---> Aplicar manifests[0m
+[0;90m$ sudo incus file push -r k3s k3s-master/tmp/ssle-k3s[0m
+Pushing /home/kali/Documents/ssle/projeto/k3s/analytics.yaml to /tmp/ssle-k3s/analytics.yaml: 100% (1.75kB/s)                                                                                                              Pushing /home/kali/Documents/ssle/projeto/k3s/ingestion.yaml to /tmp/ssle-k3s/ingestion.yaml: 100% (1.87kB/s)                                                                                                              Pushing /home/kali/Documents/ssle/projeto/k3s/kustomization.yaml to /tmp/ssle-k3s/kustomization.yaml: 100% (230B/s)                                                                                                                    Pushing /home/kali/Documents/ssle/projeto/k3s/namespace.yaml to /tmp/ssle-k3s/namespace.yaml: 100% (120B/s)                                                                                                            Pushing /home/kali/Documents/ssle/projeto/k3s/prometheus-config.yaml to /tmp/ssle-k3s/prometheus-config.yaml: 100% (3.15kB/s)                                                                                                                              Pushing /home/kali/Documents/ssle/projeto/k3s/prometheus.yaml to /tmp/ssle-k3s/prometheus.yaml: 100% (1.47kB/s)                                                                                                                Pushing /home/kali/Documents/ssle/projeto/k3s/registry.yaml to /tmp/ssle-k3s/registry.yaml: 100% (1.38kB/s)                                                                                                            Pushing /home/kali/Documents/ssle/projeto/k3s/sensor.yaml to /tmp/ssle-k3s/sensor.yaml: 100% (1.85kB/s)                                                                                                        Pushing /home/kali/Documents/ssle/projeto/k3s/storage.yaml to /tmp/ssle-k3s/storage.yaml: 100% (1.96kB/s)                                                                                                          [0;90m$ sudo incus exec k3s-master -- k3s kubectl apply -k /tmp/ssle-k3s[0m
+namespace/ssle-project created
+configmap/prometheus-config created
+service/analytics created
+service/ingestion created
+service/prometheus created
+service/registry created
+service/sensor created
+service/storage created
+persistentvolumeclaim/storage-data created
+deployment.apps/analytics created
+deployment.apps/ingestion created
+deployment.apps/prometheus created
+deployment.apps/registry created
+deployment.apps/sensor created
+deployment.apps/storage created
+
+[1;33m---> Aguardar pods Running/Ready no namespace ssle-project[0m
+NAME                          READY   STATUS    RESTARTS   AGE   IP           NODE         NOMINATED NODE   READINESS GATES
+analytics-557c4f69fb-lm47x    1/1     Running   0          23s   10.42.1.61   k3s-node1    <none>           <none>
+ingestion-6dd7784494-dfpsm    1/1     Running   0          23s   10.42.1.60   k3s-node1    <none>           <none>
+ingestion-6dd7784494-qrw4p    1/1     Running   0          23s   10.42.0.63   k3s-master   <none>           <none>
+prometheus-85c4c95f7c-lcb8c   1/1     Running   0          23s   10.42.1.62   k3s-node1    <none>           <none>
+registry-67d75f4c8d-j7hwc     1/1     Running   0          23s   10.42.1.63   k3s-node1    <none>           <none>
+sensor-85b59c9c6-xmkmh        1/1     Running   0          22s   10.42.1.64   k3s-node1    <none>           <none>
+storage-6fcb857b97-txdq6      1/1     Running   0          22s   10.42.1.66   k3s-node1    <none>           <none>
+[0;32m[ OK ][0m todos os pods Running
+[0;90m$ sudo incus exec k3s-master -- k3s kubectl -n ssle-project get svc[0m
+NAME         TYPE        CLUSTER-IP      EXTERNAL-IP   PORT(S)          AGE
+analytics    ClusterIP   10.43.50.183    <none>        5003/TCP         25s
+ingestion    ClusterIP   10.43.168.66    <none>        5001/TCP         25s
+prometheus   NodePort    10.43.105.121   <none>        9090:30090/TCP   24s
+registry     ClusterIP   10.43.18.201    <none>        5050/TCP         24s
+sensor       ClusterIP   10.43.148.6     <none>        5004/TCP         24s
+storage      ClusterIP   10.43.179.191   <none>        5002/TCP         24s
+[0;90m$ sudo incus exec k3s-master -- k3s kubectl -n ssle-project get pvc[0m
+NAME           STATUS   VOLUME                                     CAPACITY   ACCESS MODES   STORAGECLASS   VOLUMEATTRIBUTESCLASS   AGE
+storage-data   Bound    pvc-e5acef96-1cce-421a-be77-5b127c83764c   1Gi        RWO            local-path     <unset>                 24s
+
+[1;33m---> Testes internos (curl-registry / curl-analytics)[0m
+[0;90m$ sudo incus exec k3s-master -- k3s kubectl -n ssle-project delete pod curl-registry --ignore-not-found[0m
+[0;90m$ sudo incus exec k3s-master -- k3s kubectl -n ssle-project run curl-registry --restart=Never --image=curlimages/curl -- curl -fsS http://registry.ssle-project.svc.cluster.local:5050/services[0m
+pod/curl-registry created
+[0;90m$ sudo incus exec k3s-master -- k3s kubectl -n ssle-project wait pod/curl-registry --for=jsonpath={.status.phase}=Succeeded --timeout=120s[0m
+pod/curl-registry condition met
+[0;90m$ sudo incus exec k3s-master -- k3s kubectl -n ssle-project delete pod curl-registry --ignore-not-found[0m
+pod "curl-registry" deleted from ssle-project namespace
+[0;34m[INFO][0m IP do k3s-master: 10.255.255.194 (Prometheus em http://10.255.255.194:30090)
+
+[1;36m================ 9. Integrar Wazuh ================[0m
+[0;90m$ sudo incus start wazuh-container 2>/dev/null || true[0m
+
+[1;33m---> Aguardar systemd no container wazuh-container[0m
+[0;32m[ OK ][0m systemd em wazuh-container: running
+[0;90m$ sudo incus exec wazuh-container -- rm -f /tmp/active_response.xml[0m
+[0;90m$ sudo incus exec wazuh-container -- systemctl start wazuh-indexer[0m
+time="2026-11-22T14:58:57-05:00" level=warning msg="Failed to write close message" err="write unix @->/var/lib/incus/unix.socket: write: broken pipe"
+
+[1;33m---> Aguardar unidade wazuh-indexer em wazuh-container[0m
+[0;32m[ OK ][0m wazuh-indexer ativo em wazuh-container
+[0;90m$ sudo incus exec wazuh-container -- systemctl start wazuh-manager[0m
+
+[1;33m---> Aguardar unidade wazuh-manager em wazuh-container[0m
+[0;32m[ OK ][0m wazuh-manager ativo em wazuh-container
+[0;90m$ sudo incus exec wazuh-container -- systemctl start wazuh-dashboard[0m
+
+[1;33m---> Aguardar unidade wazuh-dashboard em wazuh-container[0m
+[0;32m[ OK ][0m wazuh-dashboard ativo em wazuh-container
+[0;32m[ OK ][0m stack Wazuh de pé
+[0;34m[INFO][0m IP do wazuh-container: 10.255.255.186
+
+[1;33m---> Instalar agente Wazuh em k3s-master (idempotente)[0m
+[0;32m[ OK ][0m wazuh-agent já instalado em k3s-master
+[0;90m$ sudo incus exec 'k3s-master' -- bash -c "sed -i 's|<address>[^<]*</address>|<address>10.255.255.186</address>|' /var/ossec/etc/ossec.conf"[0m
+[0;90m$ sudo incus exec k3s-master -- systemctl daemon-reload[0m
+[0;90m$ sudo incus exec k3s-master -- systemctl enable --now wazuh-agent[0m
+[0;90m$ sudo incus exec k3s-master -- systemctl restart wazuh-agent[0m
+time="2026-11-22T14:59:21-05:00" level=warning msg="Failed to write close message" err="write unix @->/var/lib/incus/unix.socket: write: broken pipe"
+
+[1;33m---> Aguardar unidade wazuh-agent em k3s-master[0m
+[0;32m[ OK ][0m wazuh-agent ativo em k3s-master
+
+[1;33m---> Instalar agente Wazuh em k3s-node1 (idempotente)[0m
+[0;32m[ OK ][0m wazuh-agent já instalado em k3s-node1
+[0;90m$ sudo incus exec 'k3s-node1' -- bash -c "sed -i 's|<address>[^<]*</address>|<address>10.255.255.186</address>|' /var/ossec/etc/ossec.conf"[0m
+[0;90m$ sudo incus exec k3s-node1 -- systemctl daemon-reload[0m
+[0;90m$ sudo incus exec k3s-node1 -- systemctl enable --now wazuh-agent[0m
+[0;90m$ sudo incus exec k3s-node1 -- systemctl restart wazuh-agent[0m
+
+[1;33m---> Aguardar unidade wazuh-agent em k3s-node1[0m
+[0;32m[ OK ][0m wazuh-agent ativo em k3s-node1
+
+[1;33m---> Configurar recolha de logs Kubernetes (idempotente)[0m
+[0;90m$ sudo incus file push wazuh/ossec.conf.snippet k3s-master/root/ssle-ossec.conf-snippet.xml[0m
+Pushing wazuh/ossec.conf.snippet to /root/ssle-ossec.conf-snippet.xml: 100% (1.09kB/s)                                                                                       [0;90m$ sudo incus file push wazuh/ossec.conf.snippet k3s-node1/root/ssle-ossec.conf-snippet.xml[0m
+Pushing wazuh/ossec.conf.snippet to /root/ssle-ossec.conf-snippet.xml: 100% (1.09kB/s)                                                                                       [0;90m$ sudo incus exec k3s-master -- bash -c 'grep -q "ssle-project_" /var/ossec/etc/ossec.conf || cat /root/ssle-ossec.conf-snippet.xml >> /var/ossec/etc/ossec.conf'[0m
+[0;90m$ sudo incus exec k3s-node1 -- bash -c 'grep -q "ssle-project_" /var/ossec/etc/ossec.conf || cat /root/ssle-ossec.conf-snippet.xml >> /var/ossec/etc/ossec.conf'[0m
+[0;90m$ sudo incus exec k3s-master -- systemctl restart wazuh-agent[0m
+[0;90m$ sudo incus exec k3s-node1 -- systemctl restart wazuh-agent[0m
+
+[1;33m---> Aguardar unidade wazuh-agent em k3s-master[0m
+[0;32m[ OK ][0m wazuh-agent ativo em k3s-master
+
+[1;33m---> Aguardar unidade wazuh-agent em k3s-node1[0m
+[0;32m[ OK ][0m wazuh-agent ativo em k3s-node1
+
+[1;33m---> Integrar resposta ativa firewall-drop no ossec.conf do manager (idempotente)[0m
+[0;90m$ sudo incus exec wazuh-container -- rm -f /root/active_response.xml[0m
+[0;90m$ sudo incus file push wazuh/active_response.xml wazuh-container/root/active_response.xml[0m
+Pushing wazuh/active_response.xml to /root/active_response.xml: 100% (576B/s)                                                                              [0;90m$ sudo incus exec wazuh-container -- bash -c 'grep -q "rules_id>100220" /var/ossec/etc/ossec.conf || cat /root/active_response.xml >> /var/ossec/etc/ossec.conf'[0m
+[0;90m$ sudo incus exec wazuh-container -- grep -A5 firewall-drop /var/ossec/etc/ossec.conf[0m
+    <name>firewall-drop</name>
+    <executable>firewall-drop</executable>
+    <timeout_allowed>yes</timeout_allowed>
+  </command>
+
+  <command>
+    <name>host-deny</name>
+--
+    <command>firewall-drop</command>
+    <location>local</location>
+    <rules_id>100100</rules_id>
+    <timeout>60</timeout>
+  </active-response>
+</ossec_config>
+--
+    <command>firewall-drop</command>
+    <location>local</location>
+    <rules_id>100201,100220,100241</rules_id>
+    <timeout>60</timeout>
+  </active-response>
+</ossec_config>
+--
+    <command>firewall-drop</command>
+    <location>local</location>
+    <rules_id>100201,100220,100241</rules_id>
+    <timeout>60</timeout>
+  </active-response>
+</ossec_config>
+--
+    <command>firewall-drop</command>
+    <location>local</location>
+    <rules_id>100201,100220,100241</rules_id>
+    <timeout>60</timeout>
+  </active-response>
+</ossec_config>
+--
+    <command>firewall-drop</command>
+    <location>local</location>
+    <rules_id>100201,100220,100241</rules_id>
+    <timeout>60</timeout>
+  </active-response>
+</ossec_config>
+--
+    <command>firewall-drop</command>
+    <location>local</location>
+    <rules_id>100201,100220,100241</rules_id>
+    <timeout>60</timeout>
+  </active-response>
+</ossec_config>
+--
+    <command>firewall-drop</command>
+    <location>local</location>
+    <rules_id>100201,100220,100241</rules_id>
+    <timeout>60</timeout>
+  </active-response>
+</ossec_config>
+--
+    <command>firewall-drop</command>
+    <location>all</location>
+    <rules_id>100201,100220,100241</rules_id>
+    <timeout>60</timeout>
+  </active-response>
+</ossec_config>
+[0;90m$ sudo incus file push wazuh/local_rules.xml wazuh-container/var/ossec/etc/rules/local_rules.xml[0m
+Pushing wazuh/local_rules.xml to /var/ossec/etc/rules/local_rules.xml: 100% (3.88kB/s)                                                                                       [0;90m$ sudo incus exec wazuh-container -- systemctl restart wazuh-manager[0m
+
+[1;33m---> Aguardar unidade wazuh-manager em wazuh-container[0m
+[0;32m[ OK ][0m wazuh-manager ativo em wazuh-container
+
+[1;33m---> Estado dos agentes[0m
+[0;90m$ sudo incus exec wazuh-container -- /var/ossec/bin/agent_control -lc[0m
+
+Wazuh agent_control. List of available agents:
+   ID: 000, Name: wazuh-container (server), IP: 127.0.0.1, Active/Local
+   ID: 002, Name: k3s-master, IP: any, Active
+   ID: 003, Name: k3s-node1, IP: any, Active
+
+No dashboard Wazuh (http://10.255.255.186/), confirmar agentes k3s-master e k3s-node1 ativos (Enter para continuar) 
+[1;36m================ 10. Rate limiting e deteção Wazuh ================[0m
+
+[1;33m---> Construir imagem ssle-project1:rate-limit-v1 no container docker[0m
+[0;90m$ sudo incus exec docker -- rm -rf /tmp/ssle-project[0m
+[0;90m$ sudo incus exec docker -- mkdir -p /tmp/ssle-project[0m
+time="2026-11-22T15:03:27-05:00" level=warning msg="Failed to write close message" err="write unix @->/var/lib/incus/unix.socket: write: broken pipe"
+[0;90m$ sudo incus file push Dockerfile docker/tmp/ssle-project/Dockerfile[0m
+Pushing Dockerfile to /tmp/ssle-project/Dockerfile: 100% (140B/s)                                                                  [0;90m$ sudo incus file push pyproject.toml docker/tmp/ssle-project/pyproject.toml[0m
+Pushing pyproject.toml to /tmp/ssle-project/pyproject.toml: 100% (540B/s)                                                                          [0;90m$ sudo incus file push -r app docker/tmp/ssle-project/app[0m
+Pushing /home/kali/Documents/ssle/projeto/app/__init__.py to /tmp/ssle-project/app/__init__.py: 100% (42B/s)                                                                                                             Pushing /home/kali/Documents/ssle/projeto/app/__pycache__/__init__.cpython-314.pyc to /tmp/ssle-project/app/__pycache__/__init__.cpython-314.pyc: 100% (164B/s)                                                                                                                                                                Pushing /home/kali/Documents/ssle/projeto/app/__pycache__/analytics.cpython-314.pyc to /tmp/ssle-project/app/__pycache__/analytics.cpython-314.pyc: 100% (1.98kB/s)                                                                                                                                                                    Pushing /home/kali/Documents/ssle/projeto/app/__pycache__/config.cpython-314.pyc to /tmp/ssle-project/app/__pycache__/config.cpython-314.pyc: 100% (2.01kB/s)                                                                                                                                                              Pushing /home/kali/Documents/ssle/projeto/app/__pycache__/ingestion.cpython-314.pyc to /tmp/ssle-project/app/__pycache__/ingestion.cpython-314.pyc: 100% (7.78kB/s)                                                                                                                                                                    Pushing /home/kali/Documents/ssle/projeto/app/__pycache__/metrics.cpython-314.pyc to /tmp/ssle-project/app/__pycache__/metrics.cpython-314.pyc: 100% (1.62kB/s)                                                                                                                                                                Pushing /home/kali/Documents/ssle/projeto/app/__pycache__/observability.cpython-314.pyc to /tmp/ssle-project/app/__pycache__/observability.cpython-314.pyc: 100% (12.69kB/s)                                                                                                                                                                             Pushing /home/kali/Documents/ssle/projeto/app/__pycache__/registry.cpython-314.pyc to /tmp/ssle-project/app/__pycache__/registry.cpython-314.pyc: 100% (8.37kB/s)                                                                                                                                                                  Pushing /home/kali/Documents/ssle/projeto/app/__pycache__/sensor.cpython-314.pyc to /tmp/ssle-project/app/__pycache__/sensor.cpython-314.pyc: 100% (5.98kB/s)                                                                                                                                                              Pushing /home/kali/Documents/ssle/projeto/app/__pycache__/storage.cpython-314.pyc to /tmp/ssle-project/app/__pycache__/storage.cpython-314.pyc: 100% (6.81kB/s)                                                                                                                                                                Pushing /home/kali/Documents/ssle/projeto/app/analytics.py to /tmp/ssle-project/app/analytics.py: 100% (984B/s)                                                                                                                Pushing /home/kali/Documents/ssle/projeto/app/config.py to /tmp/ssle-project/app/config.py: 100% (743B/s)                                                                                                          Pushing /home/kali/Documents/ssle/projeto/app/ingestion.py to /tmp/ssle-project/app/ingestion.py: 100% (5.50kB/s)                                                                                                                  Pushing /home/kali/Documents/ssle/projeto/app/metrics.py to /tmp/ssle-project/app/metrics.py: 100% (1.38kB/s)                                                                                                              Pushing /home/kali/Documents/ssle/projeto/app/observability.py to /tmp/ssle-project/app/observability.py: 100% (6.82kB/s)                                                                                                                          Pushing /home/kali/Documents/ssle/projeto/app/registry.py to /tmp/ssle-project/app/registry.py: 100% (2.97kB/s)                                                                                                                Pushing /home/kali/Documents/ssle/projeto/app/sensor.py to /tmp/ssle-project/app/sensor.py: 100% (3.05kB/s)                                                                                                            Pushing /home/kali/Documents/ssle/projeto/app/storage.py to /tmp/ssle-project/app/storage.py: 100% (3.32kB/s)                                                                                                              [0;90m$ sudo incus exec docker -- docker build -t ssle-project1:rate-limit-v1 /tmp/ssle-project[0m
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 179B 0.1s done
+#1 DONE 0.1s
+
+#2 [internal] load metadata for docker.io/library/python:3.12-slim
+#2 DONE 3.3s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B 0.0s done
+#3 DONE 0.1s
+
+#4 [internal] load build context
+#4 DONE 0.0s
+
+#5 [1/5] FROM docker.io/library/python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b
+#5 resolve docker.io/library/python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b
+#5 resolve docker.io/library/python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b 0.2s done
+#5 DONE 0.2s
+
+#4 [internal] load build context
+#4 transferring context: 73.92kB 0.1s done
+#4 DONE 0.1s
+
+#6 [2/5] WORKDIR /app
+#6 CACHED
+
+#7 [3/5] COPY pyproject.toml .
+#7 CACHED
+
+#8 [4/5] COPY app ./app
+#8 CACHED
+
+#9 [5/5] RUN pip install --no-cache-dir .
+#9 CACHED
+
+#10 exporting to image
+#10 exporting layers 0.0s done
+#10 exporting manifest sha256:c568ada462fe92fa621e4c8250059fbbe746ba62e6541b57802df303c0dd8fdb 0.0s done
+#10 exporting config sha256:fd12baaa46d838a2712a39b23b3d37deb2e4fb66f76d5b54c78d61a943635e13
+#10 exporting config sha256:fd12baaa46d838a2712a39b23b3d37deb2e4fb66f76d5b54c78d61a943635e13 0.0s done
+#10 exporting attestation manifest sha256:a2f2b16145f81128adc789f6e1ecd7e32c21206e49af7b8896053fc958c32f82 0.1s done
+#10 exporting manifest list sha256:776605cab5ca2558d8dcea60714ae09165cf4f466c81bee5b108045263945787
+#10 exporting manifest list sha256:776605cab5ca2558d8dcea60714ae09165cf4f466c81bee5b108045263945787 0.0s done
+#10 naming to docker.io/library/ssle-project1:rate-limit-v1 done
+#10 unpacking to docker.io/library/ssle-project1:rate-limit-v1 0.0s done
+#10 DONE 0.5s
+time="2026-11-22T15:03:36-05:00" level=warning msg="Failed to write close message" err="write unix @->/var/lib/incus/unix.socket: write: broken pipe"
+[0;90m$ sudo incus exec docker -- docker save ssle-project1:rate-limit-v1 -o /tmp/ssle-project-img.tar[0m
+time="2026-11-22T15:03:56-05:00" level=warning msg="Failed to write close message" err="write unix @->/var/lib/incus/unix.socket: write: broken pipe"
+[0;34m[INFO][0m transferir e importar imagem nos dois nós
+[0;90m$ sudo incus file pull docker/tmp/ssle-project-img.tar /tmp/ssle-project-img.tar[0m
+Pulling /tmp/ssle-project-img.tar from /tmp/ssle-project-img.tar: 7.05MB (7.00MB/s)Pulling /tmp/ssle-project-img.tar from /tmp/ssle-project-img.tar: 13.73MB (6.76MB/s)                                                                                     Pulling /tmp/ssle-project-img.tar from /tmp/ssle-project-img.tar: 23.63MB (7.79MB/s)                                                                                     Pulling /tmp/ssle-project-img.tar from /tmp/ssle-project-img.tar: 40.11MB (9.93MB/s)                                                                                     Pulling /tmp/ssle-project-img.tar from /tmp/ssle-project-img.tar: 49.45MB (9.81MB/s)                                                                                     Pulling /tmp/ssle-project-img.tar from /tmp/ssle-project-img.tar: 55.71MB (9.22MB/s)                                                                                     [0;90m$ sudo incus file push /tmp/ssle-project-img.tar k3s-master/root/ssle-project-img.tar[0m
+Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 2% (32.51MB/s)                                                                                Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 3% (26.62MB/s)                                                                                Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 4% (27.55MB/s)                                                                                Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 5% (32.64MB/s)                                                                                Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 6% (31.03MB/s)                                                                                Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 7% (32.11MB/s)                                                                                Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 8% (29.18MB/s)                                                                                Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 9% (32.62MB/s)Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 10% (34.52MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 11% (37.46MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 12% (40.40MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 13% (41.47MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 14% (40.50MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 15% (37.39MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 17% (37.98MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 18% (35.91MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 19% (34.07MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 20% (31.92MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 21% (32.53MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 22% (31.67MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 23% (32.00MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 24% (31.38MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 25% (30.14MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 26% (28.95MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 27% (29.11MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 28% (29.40MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 29% (29.60MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 30% (29.59MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 32% (29.13MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 33% (28.86MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 34% (27.78MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 35% (27.70MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 36% (27.32MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 37% (27.43MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 38% (27.27MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 39% (27.46MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 40% (27.24MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 41% (27.26MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 42% (27.46MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 43% (27.45MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 44% (27.64MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 45% (27.45MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 46% (27.58MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 48% (27.56MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 49% (27.57MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 50% (27.65MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 51% (27.95MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 52% (28.43MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 53% (28.67MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 54% (29.11MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 55% (29.31MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 56% (29.63MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 57% (29.84MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 58% (30.19MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 59% (30.55MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 60% (30.80MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 61% (31.19MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 63% (31.04MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 64% (31.31MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 65% (31.23MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 66% (30.89MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 67% (30.73MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 68% (30.37MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 69% (30.52MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 70% (30.70MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 71% (30.59MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 72% (30.82MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 73% (31.14MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 74% (31.12MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 75% (31.25MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 76% (31.61MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 78% (31.52MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 79% (31.56MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 80% (31.91MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 81% (31.97MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 82% (32.17MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 83% (32.44MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 84% (32.68MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 85% (32.83MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 86% (32.82MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 87% (32.22MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 88% (31.80MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 89% (31.34MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 90% (31.23MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 91% (30.72MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 92% (30.36MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 94% (30.25MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 95% (29.50MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 96% (29.49MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 97% (29.05MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 98% (28.54MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 99% (28.76MB/s)Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 100% (28.87MB/s)                                                                                  [0;90m$ sudo incus file push /tmp/ssle-project-img.tar k3s-node1/root/ssle-project-img.tar[0m
+Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 2% (61.28MB/s)                                                                                Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 3% (61.28MB/s)                                                                                Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 4% (61.28MB/s)                                                                                Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 5% (61.28MB/s)                                                                                Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 6% (61.28MB/s)                                                                                Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 7% (54.40MB/s)                                                                                Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 8% (50.72MB/s)                                                                                Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 9% (46.87MB/s)Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 10% (48.66MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 11% (51.66MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 12% (52.62MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 13% (55.09MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 14% (54.20MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 15% (54.54MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 17% (55.29MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 18% (52.85MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 19% (52.87MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 20% (52.55MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 21% (54.76MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 22% (55.34MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 23% (55.95MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 24% (57.68MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 25% (59.64MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 26% (60.56MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 27% (60.81MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 28% (61.28MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 29% (61.28MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 30% (59.44MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 32% (56.65MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 33% (58.23MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 34% (60.02MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 35% (54.22MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 36% (50.71MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 37% (47.35MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 38% (46.34MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 39% (45.71MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 40% (46.15MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 41% (46.25MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 42% (43.63MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 43% (43.09MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 44% (43.25MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 45% (43.32MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 46% (44.15MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 48% (45.01MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 49% (45.75MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 50% (46.00MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 51% (45.56MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 52% (45.88MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 53% (45.44MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 54% (44.82MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 55% (44.29MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 56% (44.26MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 57% (43.19MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 58% (41.79MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 59% (40.97MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 60% (39.32MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 61% (37.13MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 63% (36.89MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 64% (37.07MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 65% (37.55MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 66% (37.90MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 67% (38.16MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 68% (38.64MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 69% (39.15MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 70% (39.63MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 71% (39.99MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 72% (40.48MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 73% (41.03MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 74% (41.52MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 75% (42.07MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 76% (42.49MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 78% (42.97MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 79% (43.46MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 80% (43.98MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 81% (44.47MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 82% (44.85MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 83% (45.06MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 84% (45.19MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 85% (45.41MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 86% (45.61MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 87% (45.25MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 88% (45.24MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 89% (45.58MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 90% (45.61MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 91% (45.84MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 92% (44.51MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 94% (43.97MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 95% (44.42MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 96% (44.84MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 97% (45.22MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 98% (45.43MB/s)                                                                                 Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 99% (45.17MB/s)Pushing /tmp/ssle-project-img.tar to /root/ssle-project-img.tar: 100% (44.44MB/s)                                                                                  [0;90m$ sudo incus exec k3s-master -- k3s ctr --address /run/k3s/containerd/containerd.sock -n k8s.io images import /root/ssle-project-img.tar[0m
+docker.io/library/ssle project1:rate lim	saved	
+application/vnd.oci.image.index.v1+json sha256:776605cab5ca2558d8dcea60714ae09165cf4f466c81bee5b108045263945787
+Importing	elapsed: 4.1 s	total:   0.0 B	(0.0 B/s)	
+[0;90m$ sudo incus exec k3s-node1 -- k3s ctr --address /run/k3s/containerd/containerd.sock -n k8s.io images import /root/ssle-project-img.tar[0m
+docker.io/library/ssle project1:rate lim	saved	
+application/vnd.oci.image.index.v1+json sha256:776605cab5ca2558d8dcea60714ae09165cf4f466c81bee5b108045263945787
+Importing	elapsed: 4.2 s	total:   0.0 B	(0.0 B/s)	
+[0;32m[ OK ][0m imagem rate-limit-v1 importada nos dois nós
+[0;90m$ sudo incus exec k3s-master -- k3s kubectl -n ssle-project set image deployment/analytics analytics=ssle-project1:rate-limit-v1[0m
+deployment.apps/analytics image updated
+[0;90m$ sudo incus exec k3s-master -- k3s kubectl -n ssle-project set env deployment/analytics SSLE_RATE_LIMIT_REQUESTS=20 SSLE_RATE_LIMIT_WINDOW_SECONDS=10[0m
+[0;90m$ sudo incus exec k3s-master -- k3s kubectl -n ssle-project rollout status deployment/analytics --timeout=180s[0m
+Waiting for deployment "analytics" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "analytics" rollout to finish: 1 old replicas are pending termination...
+deployment "analytics" successfully rolled out
+
+[1;33m---> Confirmar env e baseline[0m
+[0;90m$ sudo incus exec k3s-master -- k3s kubectl -n ssle-project exec deploy/analytics -- sh -lc 'printf "limit="; printenv SSLE_RATE_LIMIT_REQUESTS; printf "window="; printenv SSLE_RATE_LIMIT_WINDOW_SECONDS'[0m
+limit=20
+window=10
+[0;90m$ sudo incus exec k3s-master -- k3s kubectl -n ssle-project exec deploy/analytics -- python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:5003/healthz').read().decode())"[0m
+{"status":"ok","service":"analytics"}
+
+[1;33m---> Pod load-client e rajada de 30 pedidos[0m
+[0;90m$ sudo incus exec k3s-master -- k3s kubectl -n ssle-project delete pod load-client --ignore-not-found[0m
+time="2026-11-22T15:04:40-05:00" level=warning msg="Failed to write close message" err="write unix @->/var/lib/incus/unix.socket: write: broken pipe"
+[0;90m$ sudo incus exec k3s-master -- k3s kubectl -n ssle-project run load-client --restart=Never --image=curlimages/curl --command -- sleep 600[0m
+pod/load-client created
+[0;90m$ sudo incus exec k3s-master -- k3s kubectl -n ssle-project wait pod/load-client --for=condition=Ready --timeout=120s[0m
+pod/load-client condition met
+
+[1;33m---> Enviando 30 pedidos sequenciais (esperado: 20x200, 10x429)[0m
+time="2026-11-22T15:05:04-05:00" level=warning msg="Failed to write close message" err="write unix @->/var/lib/incus/unix.socket: write: broken pipe"
+     20 200
+     10 429
+
+[1;33m---> Métricas e logs[0m
+[0;90m$ curl -GfsS "http://10.255.255.194:30090/api/v1/query" --data-urlencode 'query=sum(rate(service_http_rate_limited_total[1m])) by (service)' || true[0m
+{"status":"success","data":{"resultType":"vector","result":[]}}SSLE_RATE_LIMIT source_ip=10.42.1.69 path=/healthz limit=20/10.0s
+SSLE_RATE_LIMIT source_ip=10.42.1.69 path=/healthz limit=20/10.0s
+SSLE_RATE_LIMIT source_ip=10.42.1.69 path=/healthz limit=20/10.0s
+SSLE_RATE_LIMIT source_ip=10.42.1.69 path=/healthz limit=20/10.0s
+SSLE_RATE_LIMIT source_ip=10.42.1.69 path=/healthz limit=20/10.0s
+SSLE_RATE_LIMIT source_ip=10.42.1.69 path=/healthz limit=20/10.0s
+SSLE_RATE_LIMIT source_ip=10.42.1.69 path=/healthz limit=20/10.0s
+SSLE_RATE_LIMIT source_ip=10.42.1.69 path=/healthz limit=20/10.0s
+SSLE_RATE_LIMIT source_ip=10.42.1.69 path=/healthz limit=20/10.0s
+SSLE_RATE_LIMIT source_ip=10.42.1.69 path=/healthz limit=20/10.0s
+
+[1;33m---> Recuperação (janela de 10s)[0m
+[0;90m$ sudo incus exec k3s-master -- k3s kubectl -n ssle-project exec load-client -- curl -i --max-time 5 http://analytics:5003/healthz[0m
+  % Total    % Received % Xferd  Average Speed  Time    Time    Time   Current
+                                 Dload  Upload  Total   Spent   Left   Speed
+  0      0   0      0   0      0      0      0                              0100     37 100     37   0      0   7188      0                              0100     37 100     37   0      0   7171      0                              0100     37 100     37   0      0   7162      0                              0
+HTTP/1.1 200 OK
+date: Sun, 22 Nov 2026 20:05:16 GMT
+server: uvicorn
+content-length: 37
+content-type: application/json
+
+{"status":"ok","service":"analytics"}[0;90m$ sudo incus exec k3s-master -- k3s kubectl -n ssle-project delete pod load-client --ignore-not-found[0m
+pod "load-client" deleted from ssle-project namespace
+No Wazuh (Threat Hunting: full_log:*SSLE_RATE_LIMIT*), confirmar 100229 e 100230 (Enter para continuar) 

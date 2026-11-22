@@ -1,0 +1,746 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{listings}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usetikzlibrary{trees,positioning}
+\usepackage{amssymb}
+\usepackage{amsmath}
+\usepackage[colorlinks=true,linkcolor=blue!60!black,urlcolor=blue!60!black,citecolor=blue!60!black]{hyperref}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  breaklines=true,
+  frame=single,
+  columns=fullflexible,
+}
+
+% Evidence to be added by the student (screenshot/console output) before submission
+\newcommand{\evidence}[1]{%
+  \fbox{\parbox{0.95\linewidth}{\textit{[EVIDENCE TO INCLUDE:]} #1}}}
+
+\title{\textbf{Project 1 --- Threat Detection, Monitoring and Prevention}\\
+\large An attack-tolerant service architecture with Prometheus monitoring\\
+and SIEM integration (Wazuh)}
+\author{%
+  \textit{Large Scale Systems Security (SSLE)}\\
+  Pedro Marques --- 118895}
+\date{November 22, 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+This report describes the design, implementation and practical validation of
+a distributed service architecture for thermal telemetry collection and
+analysis, with built-in threat detection, monitoring and prevention
+mechanisms. The solution comprises five microservices (registry, ingestion,
+storage, analytics and sensor) dynamically registered in a TTL-based
+discovery service, observed by Prometheus and integrated with the Wazuh
+SIEM. Three threats from the syllabus are addressed: (i) massive
+denial-of-service disruptions, mitigated with per-source rate limiting;
+(ii) remote command execution via Shellshock, blocked at the application
+layer and answered with a configured firewall active response in Wazuh;
+and (iii) telemetry fraud (data poisoning), countered by a reputation
+engine with weighted heuristic scoring inspired by SpamAssassin. The
+experiments were run on a two-node K3s cluster with the Wazuh manager
+and agents on both nodes. The application-layer defenses (429, 403 and
+422 responses) were validated with captured evidence; SIEM correlation
+was observed in earlier executions of the same workflow, but could not
+be reconfirmed in the final run, and the active response never
+demonstrably blocked the source --- both gaps are analyzed critically
+instead of hidden. The report also evaluates the scalability of the
+approach, identifies its limitations honestly, and defines future work.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+% ============================================================================
+\section{Introduction}
+% ============================================================================
+
+Large-scale systems that aggregate telemetry from thousands of devices
+expose a wide attack surface: the ingestion channel can be saturated,
+services can be targeted by remote exploitation, and the ingested data
+itself can be falsified to poison the statistics and models that depend on
+it. The goal of this project is to design and operate a service
+architecture that scales to large scale and that natively incorporates
+threat detection, monitoring and prevention mechanisms, integrated in a
+SIEM.
+
+The implemented solution follows a three-layer approach:
+
+\begin{enumerate}
+  \item \textbf{Service architecture} --- five services with dynamic
+        registration and TTL-based discovery, runnable locally (Docker
+        Compose) and on a Kubernetes cluster (K3s over Incus), with no
+        fixed addresses in the application code.
+  \item \textbf{Monitoring} --- Prometheus instrumentation on every
+        service (requests, latencies, security events, sensor
+        reputation) and alerting rules for general anomalies, with
+        downstream correlation in Wazuh for root-cause determination.
+  \item \textbf{Prevention and response} --- defenses in the application
+        itself (per-source rate limiting, HTTP header inspection,
+        heuristic telemetry scoring) and a \emph{configured} automated
+        response in Wazuh (temporary firewall block on the agent
+        host), whose effectiveness in a Kubernetes environment is
+        critically examined in Sections~\ref{sec:threats}
+        and~\ref{sec:evaluation}.
+\end{enumerate}
+
+The report follows the classic article structure: related work is
+reviewed in Section~\ref{sec:related}, the architecture in
+Section~\ref{sec:architecture}, risk management and mitigation in
+Section~\ref{sec:risk}, the three threats addressed (with practical
+experiments and post-mortems) in Section~\ref{sec:threats}, evaluation
+and scalability in Section~\ref{sec:evaluation}, and conclusions in
+Section~\ref{sec:conclusions}. All executable procedures are documented
+in \texttt{commands.md} and automated by the \texttt{run\_all.sh}
+script, which runs the complete workflow with state verification
+between steps.
+
+% ============================================================================
+\section{Relevant State of the Art}\label{sec:related}
+% ============================================================================
+
+\subsection{SIEM}
+A Security Information and Event Manager combines log management,
+security information management (SIM) and security event management
+(SEM), with event normalization and correlation, compliance reporting
+and, in the managed modality (MSS), operation by a third
+party~\cite{nist-siem}. Wazuh is a widely adopted open-source SIEM
+providing agent-based log collection, rule-based detection, correlation
+(frequency and same-source repetition) and active response (e.g.,
+\texttt{firewall-drop}); it is the tool used in the practical classes
+and in this project.
+
+\subsection{Large-scale monitoring}
+Prometheus has become the de facto standard for container monitoring:
+pull model, multidimensional time series (labels), the PromQL query
+language, and independent alert rule evaluation per scrape target. The
+last property matters for horizontal scaling: each service instance
+exposes its own metrics on \texttt{/metrics}, and aggregation
+(\texttt{sum by}) happens in the query, not in the service.
+
+\subsection{Reputation systems and heuristic filters}
+The fight against junk email produced techniques that transfer well to
+telemetry fraud detection: weighted multi-rule heuristic scoring with a
+decision threshold, in the spirit of SpamAssassin~\cite{spamassassin}
+(headers \texttt{X-Spam-Flag}, \texttt{X-Spam-Score}), and reputation
+lists. In the machine learning context, the data poisoning literature
+documents how falsified readings degrade statistical models and control
+systems, and how origin validation and physical plausibility checks are
+the first line of defense~\cite{poisoning}.
+
+\subsection{Remote code execution vulnerabilities}
+Shellshock (CVE-2014-6271) is a flaw in \texttt{bash} that allows
+arbitrary command execution when functions exported in environment
+variables are instantiated by processes invoking the shell --- including
+web server \texttt{cgi-bin}, but also any service that consumes HTTP
+headers in subprocesses~\cite{cve-2014-6271}. Exploitation via headers
+(\texttt{User-Agent}, \texttt{Referer}) makes pattern detection at the
+application boundary effective.
+
+\subsection{Denial of service}
+Resource exhaustion attacks (volumetric or application-layer) are
+typically mitigated by per-origin rate limiting with a sliding window,
+bounded queues and graceful degradation. In service architectures,
+per-origin state must be reconsidered as replicas scale horizontally ---
+a limitation discussed in Section~\ref{sec:evaluation}.
+
+% ============================================================================
+\section{Service Architecture Used}\label{sec:architecture}
+% ============================================================================
+
+\subsection{Overview}
+
+The architecture follows the flow
+\texttt{sensor $\rightarrow$ ingestion $\rightarrow$ storage
+$\rightarrow$ analytics}, with a registry service supporting
+identification and location of every element:
+
+\begin{center}
+\begin{tikzpicture}[node distance=1.4cm,>=stealth]
+  \tikzstyle{svc}=[draw,rounded corners,minimum width=2.1cm,minimum height=0.8cm,fill=blue!10]
+  \node[svc] (sensor) {sensor :5004};
+  \node[svc, right=of sensor] (ing) {ingestion :5001};
+  \node[svc, right=of ing] (sto) {storage :5002};
+  \node[svc, right=of sto] (ana) {analytics :5003};
+  \node[svc, below=of ing] (reg) {registry :5050};
+  \draw[->] (sensor) -- (ing);
+  \draw[->] (ing) -- node[above]{POST /readings} (sto);
+  \draw[->] (ana) -- node[above]{GET /average} (sto);
+  \draw[->,dashed] (sensor) |- (reg);
+  \draw[->,dashed] (ing) -- (reg);
+  \draw[->,dashed] (sto) -- (reg);
+  \draw[->,dashed] (ana) |- (reg);
+  \node[draw,rounded corners,fill=orange!15,below=1.1cm of sto] (prom) {Prometheus (scrape /metrics)};
+  \node[draw,rounded corners,fill=red!12,below=1.1cm of ana,xshift=2.2cm] (waz) {Wazuh (SIEM)};
+  \draw[->,dashed] (prom) -- (waz);
+\end{tikzpicture}
+\end{center}
+
+\subsection{Services and responsibilities}
+
+\begin{table}[h]
+\centering
+\caption{Services, responsibilities and delegation.}
+\begin{tabular}{@{}llll@{}}
+\toprule
+Service & Port & Responsibility & Data \\
+\midrule
+registry & 5050 & registration/discovery, TTL, purge & in-memory \\
+ingestion & 5001 & validation, antifraud, forwarding & per-device state \\
+storage  & 5002 & SQLite persistence, average & \texttt{/data/temperatures.db} \\
+analytics & 5003 & queries and anomalies & --- (stateless) \\
+sensor   & 5004 & reading generation & --- \\
+prometheus & 9090 & scraping and alerting & TSDB \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Element identification and registration}
+Addressing the large-scale identification requirements, each service
+builds its name from environment variables (\texttt{SERVICE\_NAME},
+with a static module-name fallback) and registers itself at startup in
+the registry with a URL and a location
+(\texttt{LOCATION=compose|k3s|local}). Registration carries a 30-second
+TTL; each service sends heartbeats at half the TTL and deregisters on
+shutdown. On Kubernetes, ingestion uses a \texttt{fieldRef} on
+\texttt{metadata.name}, so identification is per pod, and metrics
+distinguish instances through the same mechanism. The registry purges
+expired entries in the background, allowing any element to be quickly
+located (physical or logical) and an incident source to be traced by
+\texttt{source\_ip} or pod name.
+
+\subsection{Location and bandwidth optimization}
+All Prometheus targets carry the \texttt{location} label
+(\texttt{compose} or \texttt{k3s}), enabling monitoring and aggregation
+by location (\texttt{sum by (location)}) and failure correlation by
+failure domain. Scraping happens on the internal network (ClusterIP),
+adding no traffic on external interfaces.
+
+\subsection{Packaging and deployment}
+The services share a single Docker image (\texttt{python:3.12-slim} +
+FastAPI/uvicorn + prometheus-client), with the startup command
+distinguishing the service. The same artifact runs:
+(i) under Docker Compose, for local development;
+(ii) on a two-node K3s cluster over Incus containers, with deployments,
+services, a PVC for storage and Prometheus exposed on NodePort 30090.
+The build/import pipeline (\texttt{docker build} in the
+\texttt{docker} container, \texttt{docker save}, \texttt{ctr images
+import} on each node) avoids external registries and keeps the
+environment self-contained.
+
+\subsection{Instrumentation}
+All domain metrics are exposed per service on \texttt{/metrics}:
+
+\begin{itemize}
+  \item \texttt{service\_http\_requests\_total} (labels: service, method,
+        route, status);
+  \item \texttt{service\_http\_request\_duration\_seconds} (histogram:
+        service, method, route);
+  \item \texttt{service\_http\_rate\_limited\_total} (service, source\_ip);
+  \item \texttt{service\_security\_events\_total} (service, threat,
+        source\_ip);
+  \item \texttt{service\_health} (service);
+  \item \texttt{sensor\_reputation\_score} (device\_id);
+  \item \texttt{temperature\_average\_celsius} (storage);
+  \item \texttt{temperature\_readings\_ingested\_total} (accepted readings);
+  \item \texttt{temperature\_readings\_sent\_total} (sensor, per device).
+\end{itemize}
+
+% ============================================================================
+\section{Risk Management and Mitigation}\label{sec:risk}
+% ============================================================================
+
+\subsection{Attack surfaces}
+The surface analysis considered the following vectors:
+
+\begin{itemize}
+  \item \textbf{Ingestion channel} (POST /ingest): request saturation
+        (DoS), falsified readings (data poisoning), physically
+        impossible values.
+  \item \textbf{HTTP headers} of every endpoint: exploitation payloads
+        (Shellshock and similar) consumed by libraries or subprocesses.
+  \item \textbf{Registry and discovery}: fake service registration
+        (service spoofing) and registry exhaustion.
+  \item \textbf{Persistence}: compromise of the SQLite database and PVC.
+  \item \textbf{Observability}: Prometheus itself as a target (exposed
+        NodePort).
+\end{itemize}
+
+\subsection{Attack tree}
+The tree below summarizes the attack paths addressed in this project:
+
+\begin{center}
+\begin{tikzpicture}[
+  every node/.style={draw,rounded corners,font=\small,align=center},
+  level 1/.style={sibling distance=4.6cm,level distance=1.6cm},
+  level 2/.style={sibling distance=2.4cm,level distance=1.5cm},
+  edge from parent/.style={draw,-}]
+  \node {Compromise the\\telemetry platform}
+    child {node {Degrade\\availability}
+      child {node {Saturate /ingest\\or /healthz}}
+      child {node {Exhaust registry}}
+    }
+    child {node {Execute code}
+      child {node {Shellshock\\via User-Agent}}
+      child {node {Exploit JSON\\parser}}
+    }
+    child {node {Corrupt data}
+      child {node {Untrusted\\device}}
+      child {node {Out-of-bounds\\values}}
+    };
+\end{tikzpicture}
+\end{center}
+
+\subsection{Defense tree}
+Every attack branch has countermeasures in two layers (application +
+SIEM), summarized in Table~\ref{tab:defenses}.
+
+\begin{table}[h]
+\centering
+\caption{Defense layers per threat. ``Configured'' means the rule/response
+exists; ``observed'' means it was captured in the evidence of
+Section~\ref{sec:threats}.}
+\label{tab:defenses}
+\begin{tabular}{@{}llll@{}}
+\toprule
+Threat & Detection & Application mitigation & SIEM response (Wazuh) \\
+\midrule
+DoS / rate limit & \texttt{rate\_limited\_total} & 429 per source (20/10s) & 100229/100230 (configured, not observed) \\
+Shellshock & \texttt{security\_events} & 403 + log (observed) & 100220 + firewall-drop (alert observed once; block not observed) \\
+Telemetry fraud & \texttt{security\_events}, reputation & 422 + degradation (observed) & 100240 (observed), 100241 + drop (not observed) \\
+Service down & \texttt{up}, 5xx, latency & healthchecks, replicas & (FCAPS, not a SIEM case) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Fault management workflow (FCAPS)}
+Fault management was kept separate from security management, as FCAPS
+prescribes: availability faults (node down, crashing pod) are detected
+by Prometheus (\texttt{ServiceDown}, \texttt{HighHttpErrorRate},
+\texttt{HighHttpLatency}) and handled by Kubernetes
+(readiness/liveness probes, pod restarts), without involving the SIEM.
+Security events follow the detect $\rightarrow$ diagnose $\rightarrow$
+isolate $\rightarrow$ correlate $\rightarrow$ respond $\rightarrow$
+post-mortem cycle, implemented across middleware, Prometheus and Wazuh,
+as detailed in the next section.
+
+% ============================================================================
+\section{Approach to Three Threats}\label{sec:threats}
+% ============================================================================
+
+This section describes each threat (relevance, exploitation, metrics and
+response) and the post-mortem of the practical experiment executed on
+the two-node K3s cluster (k3s-master, k3s-node1) with the Wazuh manager
+and agents on both nodes.
+
+\subsection{Threat 1 --- Massive denial-of-service disruption}
+
+\textbf{Description and relevance.} The ingestion endpoint and, by
+extension, every HTTP endpoint of the platform can be saturated by a
+source emitting requests above the planned rate. At large scale, worker
+exhaustion also degrades legitimate telemetry and drags the SLAs of all
+dependencies.
+
+\textbf{Exploitation.} A client (pod \texttt{load-client}) sends
+bursts of sequential requests to the analytics \texttt{/healthz},
+exceeding the per-source threshold.
+
+\textbf{Mechanism.} A middleware with a per-IP sliding window allows 20
+requests per 10 seconds per source; excess requests receive
+\texttt{429 Too Many Requests} with a \texttt{Retry-After} header, are
+counted in \texttt{service\_http\_rate\_limited\_total} and logged with
+the \texttt{SSLE\_RATE\_LIMIT} marker.
+
+\textbf{Monitoring and response.} The Prometheus alert
+\texttt{HttpRateLimitTriggered} is configured to fire when the
+limited-request rate exceeds zero, and the alert definitions were loaded
+and reported healthy by the rules API. In Wazuh, rule 100229 (level 7)
+is meant to flag each rate-limit event and rule 100230 (level 10,
+frequency 4 within 10s) to correlate the repetition as a possible
+denial of service. Neither alert was captured in
+\texttt{alerts.json} in any run, including the final one --- the
+Wazuh dashboard confirmed this directly (Threat Hunting
+\texttt{full\_log:*SSLE\_RATE\_LIMIT*} returned no results). The
+most likely cause is a log-collection gap: the analytics deployment
+image is replaced mid-run (from \texttt{security-v1} to
+\texttt{rate-limit-v1}), which creates a new container and a new log
+file; because the Wazuh agent glob is evaluated at agent-start time,
+the new file is not monitored for the remainder of the run. The
+Shellshock log (a different deployment) was collected only in an
+earlier restart in which the agent happened to pick up the existing
+analytics container log. This is consistent with rule 510 (Incus
+rootcheck noise) appearing in every session --- it comes from
+\texttt{syslog}, a stable file, not a container glob.
+
+\textbf{Experiment post-mortem.} 30 sequential requests were sent from a
+single pod (\texttt{load-client}) to the analytics \texttt{/healthz}.
+Observed result:
+\begin{center}
+\begin{tabular}{cc}
+\toprule
+HTTP code & Count \\
+\midrule
+200 & 20 \\
+429 & 10 \\
+\bottomrule
+\end{tabular}
+\end{center}
+The ten rejected requests produced exactly ten
+\texttt{SSLE\_RATE\_LIMIT} log lines with the source IP of the client
+pod, confirming the per-source accounting. The Prometheus query
+(\texttt{rate(service\_http\_rate\_limited\_total[1m])}) was issued a few
+seconds after the burst and returned an empty vector --- the scrape
+interval is 15\,s and a 1-minute rate needs at least two samples, so
+the metric is visible in the dashboard but not in an instant query
+fired immediately after the burst. After an 11-second wait (end of
+the window), an isolated request again obtained \texttt{200 OK},
+confirming recovery without manual intervention.
+
+\evidence{The 30-request run log showing 20$\times$200 / 10$\times$429
+(already captured in \texttt{logs/}), the \texttt{SSLE\_RATE\_LIMIT}
+log lines from the analytics pod, and a Prometheus screenshot of
+\texttt{service\_http\_rate\_limited\_total} during or shortly after
+the burst. A screenshot of the Wazuh Threat Hunting query
+\texttt{full\_log:*SSLE\_RATE\_LIMIT*} showing no results is also
+useful as confirmation of the gap.}
+
+\subsection{Threat 2 --- Remote command execution (Shellshock)}
+
+\textbf{Description and relevance.} Exploiting CVE-2014-6271 allows
+arbitrary command execution on the host when a component invokes
+\texttt{bash} over environment variables controlled by the attacker,
+with the \texttt{User-Agent} header as the classic vector. It is a
+common initial-access vector for advanced persistent threats and
+botnets.
+
+\textbf{Exploitation.} The \texttt{attack-client} pod sends
+\texttt{User-Agent: () \{ :; \}; /bin/cat /etc/passwd} to the analytics
+\texttt{/healthz} endpoint.
+
+\textbf{Mechanism.} The observability middleware inspects every request
+header; the \texttt{()\ \{...\}} pattern is detected, the request is
+rejected with \texttt{403 Forbidden} before reaching any handler,
+\texttt{service\_security\_events\_total\{threat="shellshock"\}} is
+incremented and the structured log \texttt{SSLE\_SECURITY\_ALERT
+Shellshock attack detected} is emitted (with source, path and header).
+
+\textbf{Monitoring and response.} The Prometheus alert
+\texttt{ShellshockAttackDetected} (critical) is configured to fire on any
+increase of the security-events counter. In Wazuh, rule 100220
+(level 10) matches the \texttt{SSLE\_SECURITY\_ALERT Shellshock} log
+line and, through the active response configured in the manager
+(\texttt{location=local}, 60\,s timeout, rules 100201, 100220 and
+100241), is meant to make the agent on the node that observed the
+event apply \texttt{firewall-drop} to the source IP.
+
+\textbf{Experiment post-mortem.} The attacking request received
+\texttt{403 Forbidden} with body
+\texttt{\{"detail":"Forbidden: malicious payload detected"\}}, and the
+analytics pod logged
+\texttt{SSLE\_SECURITY\_ALERT Shellshock attack detected
+source\_ip=10.42.1.9 path=/healthz header=user-agent}. Rule 100220 did
+fire in an execution of the same workflow earlier on the same day
+(captured in \texttt{alerts.json}, level 10, agent on the node hosting
+the analytics pod). However, in the final run two expected effects did
+\emph{not} materialize, and we report them as observed rather than as
+designed:
+
+\begin{itemize}
+  \item \textbf{The active response did not block the source.} A
+        request sent five seconds after the attack from the same
+        \texttt{attack-client} pod returned \texttt{200 OK}, i.e. the
+        \texttt{firewall-drop} never took effect against the attacker
+        during its 60-second window. The most plausible cause is
+        architectural: in K3s, pod-to-pod traffic is forwarded by the
+        node (it traverses the \texttt{FORWARD} iptables chain and the
+        Flannel overlay), while \texttt{firewall-drop} inserts rules
+        in the \texttt{INPUT} chain, which only sees traffic addressed
+        to the node itself. Additionally, the source address seen by
+        the service is the pod IP (10.42.x.x), not the node IP, and
+        \texttt{location=local} restricts the block to the node whose
+        agent raised the alert --- the attacker pod can be scheduled,
+        or reach the service via, the other node.
+  \item \textbf{No 100220 alert was captured in the final run.} The
+        application logged the event, but no new 100220 entry appeared
+        in \texttt{alerts.json} for that timestamp, although an
+        identical execution hours earlier had produced it. The agents
+        had been restarted (and their \texttt{ossec.conf} re-edited)
+        during the run, and log collection of
+        \texttt{/var/log/containers/*\_ssle-project\_*} depends on the
+        glob matching files that exist when the agent starts; pods
+        recreated after the restart may not be picked up. This
+        fragility is itself a finding, discussed in
+        Section~\ref{sec:eval-wazuh}.
+\end{itemize}
+
+The experiment therefore demonstrates the detection and
+application-layer blocking (403 before any handler runs) but not the
+automated network isolation; making the active response effective
+against pod sources is future work (block on the pod CIDR in
+\texttt{FORWARD}, or a Kubernetes-native response such as a
+NetworkPolicy admission controller).
+
+\evidence{The 403 response with the malicious User-Agent, the 200
+response of the subsequent unblocked request, the
+\texttt{SSLE\_SECURITY\_ALERT} log line, the earlier 100220 alert in
+\texttt{alerts.json} (already captured in \texttt{logs/}), and, if
+available, the Wazuh dashboard view of the active response.}
+
+\subsection{Threat 3 --- Telemetry fraud and data poisoning}
+
+\textbf{Description and relevance.} Fake or compromised readers can
+inject extreme values or bursts of readings to shift averages, trigger
+false alarms or improperly calibrate models --- the junk data / data
+poisoning problem, analogous to junk email. Data integrity underpins
+the whole monitoring system.
+
+\textbf{Exploitation.} The \texttt{test-client} pod submits readings
+from an untrusted device (\texttt{rogue-sensor-99}) with impossible
+temperatures (95\,\textdegree C, 110\,\textdegree C), followed by a
+burst attempting to saturate the threshold.
+
+\textbf{Mechanism.} The ingestion reputation engine applies weighted
+heuristic scoring inspired by SpamAssassin (Guide 6):
+
+\begin{table}[h]
+\centering
+\caption{Heuristic rules and weights.}
+\begin{tabular}{@{}llc@{}}
+\toprule
+Rule & Condition & Weight \\
+\midrule
+\texttt{ALL\_TRUSTED} & ID with approved prefix (\texttt{sensor-*}) & $-1.0$ \\
+\texttt{UNTRUSTED\_DEVICE} & ID outside the convention & $+3.0$ \\
+\texttt{TEMP\_OUT\_OF\_BOUNDS} & value outside $[-20,60]$\,\textdegree C & $+3.0$ \\
+\texttt{ABNORMAL\_GRADIENT} & variation $\geq 15$\,\textdegree C & $+2.5$ \\
+\texttt{CADENCE\_BURST} & interval $< 0.5$\,s & $+1.5$ \\
+\midrule
+\multicolumn{2}{r}{\textbf{Rejection threshold (\texttt{required\_score})}} & $5.0$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Readings scoring $\geq 5.0$ are flagged with \texttt{X-Spam-Flag: YES}
+and \texttt{X-Fraud-Score}, rejected with \texttt{422 Unprocessable
+Entity}, degrade the device's \texttt{sensor\_reputation\_score} gauge
+($\mathrm{rep} \mathrel{-}= 10\times\mathrm{score}$), increment
+\texttt{service\_security\_events\_total\{threat="telemetry\_fraud"\}}
+and emit \texttt{SSLE\_SECURITY\_ALERT Telemetry fraud detected}.
+Legitimate readings gradually recover reputation ($+2$ per accepted
+reading).
+
+\textbf{Monitoring and response.} The Prometheus alert
+\texttt{TelemetryFraudDetected} is configured to fire on any fraud
+event. In Wazuh, rule 100240 (level 10) flags each event and 100241
+(level 12, frequency 3 within 30s) characterizes active poisoning;
+only 100241 (and 100220/100201) is wired to the
+\texttt{firewall-drop} active response --- a single rejected reading
+alerts but does not block. During the experiment, ingestion ran with a
+single replica (scaled down from the default 2) so that per-device
+state and log correlation are concentrated on one agent.
+
+\textbf{Experiment post-mortem.} The captured responses were:
+\begin{itemize}
+  \item[(i)] Legitimate reading from \texttt{sensor-001}
+        (22.5\,\textdegree C): \texttt{201 Created},
+        \texttt{X-Spam-Flag: NO}, \texttt{X-Fraud-Score: -1.0},
+        reputation 100, stored (id 121).
+  \item[(ii)] Reading from \texttt{rogue-sensor-99} at
+        95\,\textdegree C: \texttt{422}, \texttt{X-Spam-Flag: YES},
+        \texttt{X-Fraud-Score: 6.0} with matched rules
+        \texttt{UNTRUSTED\_DEVICE} (+3.0) and
+        \texttt{TEMP\_OUT\_OF\_BOUNDS} (+3.0); reputation dropped
+        from 100 to 40 ($100 - 6.0\times10$). Nothing reached storage.
+  \item[(iii)] Burst of 8 readings at 110\,\textdegree C (1\,s
+        interval): all rejected with the same score 6.0; reputation
+        driven to the minimum (0) after the next rejection
+        ($40 - 6\times10 \rightarrow 0$).
+\end{itemize}
+
+Two observations deserve criticism. First, the stateful rules
+(\texttt{ABNORMAL\_GRADIENT}, \texttt{CADENCE\_BURST}) never fired,
+and \emph{cannot} fire for this attack scenario: the device history is
+only updated for accepted readings, so a device whose very first
+reading is fraudulent has no history to compare against. The burst of
+110\,\textdegree C readings scored 6.0 each (the same two static
+rules), not the 10+ the rule table would suggest. The engine is, in
+practice, a static filter plus a reputation counter; making the
+stateful heuristics effective requires recording history for rejected
+readings too (or an allow-list of devices, as SpamAssassin uses
+allow-lists for senders). Second, Wazuh rule 100240 did fire in
+executions with two ingestion replicas earlier the same day (captured
+in \texttt{alerts.json}, from both nodes' agents), but no 100241
+correlation was ever captured in any run, so the frequency rule and
+its active response remain configured-but-unobserved; in the final
+single-replica run no fraud alert was captured at all, consistent
+with the log-collection fragility of the previous experiment.
+
+\evidence{The 201 and 422 responses with X-Spam-Flag/X-Fraud-Score
+headers (already captured in \texttt{logs/}), the
+\texttt{sensor\_reputation\_score} gauge in Prometheus, and the Wazuh
+dashboard showing 100240 (and 100241, if present) for the
+\texttt{rogue-sensor-99} events.}
+
+% ============================================================================
+\section{Evaluation of the Solution's Approaches and Scalability}\label{sec:evaluation}
+% ============================================================================
+
+\subsection{Functional validation}
+The unit test suite (9 cases, \texttt{pytest}, all passing) covers
+service behavior, and the \texttt{run\_all.sh} script executes the
+complete workflow (build, deploy, Wazuh integration and the three
+experiments) with expected-response checks that abort the run on
+deviation --- it was through one of these checks that the failure of
+the active response to block the attacker (Section ``Threat 2'')
+surfaced. The full console transcript of the final run is kept in
+\texttt{logs/}.
+
+\subsection{What was and was not validated}\label{sec:eval-wazuh}
+\begin{itemize}
+  \item \textbf{Validated with captured evidence}: rate limiting
+        (20/10 split, recovery after the window), Shellshock blocking
+        at the application boundary (403 + structured log), telemetry
+        fraud rejection (422 + score headers + reputation
+        degradation), service registration and K3s deployment, and
+        Wazuh rules 100220 and 100240 in at least one execution.
+  \item \textbf{Configured but not observed}: Wazuh rules 100229,
+        100230 and 100241, all Prometheus security alerts in firing
+        state, and any successful \texttt{firewall-drop} block. The
+        absence of 100229/100230 was confirmed by a Wazuh Threat
+        Hunting query (\texttt{full\_log:*SSLE\_RATE\_LIMIT*} ---
+        returned no results); the query also shows that rule 510
+        (Incus rootcheck) dominates the alert stream, underscoring
+        the signal-to-noise problem in the current collection setup.
+        The root cause is structural: the agent glob
+        (\texttt{/var/log/containers/*\_ssle-project\_*}) is evaluated
+        at agent-start time; every pod recreation during the run
+        produces a new log file that is silently ignored until the
+        agent restarts again. A production fix is to ship logs
+        through a stable collector path that does not depend on
+        inode-at-start enumeration (e.g.\ Vector, Fluent Bit, or the
+        Wazuh Kubernetes integration).
+\end{itemize}
+
+\subsection{Horizontal scalability}
+\begin{itemize}
+  \item \textbf{Observation}: the Prometheus pull model scales with the
+        number of targets (one scrape per instance) and aggregation
+        (\texttt{sum by}) happens in the query.
+  \item \textbf{Stateless services} (analytics, registry, ingestion
+        except per-device state) replicate via deployment; storage uses
+        a \texttt{ReadWriteOnce} PVC with a \texttt{Recreate} strategy
+        --- the known bottleneck.
+  \item \textbf{Security responses} do not depend on a central
+        component: the block applies on the node where the Wazuh agent
+        runs.
+\end{itemize}
+
+\subsection{Identified limitations}
+\begin{itemize}
+  \item \textbf{Rate limiter state is per process}: with N replicas, a
+        malicious source theoretically obtains $N \times 20$ requests
+        per window. The correct large-scale solution is shared state
+        (Redis) or delegating the limit to the service mesh/ingress.
+  \item \textbf{Per-pod heuristic state}: the per-device history
+        (gradient/cadence) is not shared across ingestion replicas;
+        hence the fraud experiment ran with one replica. In fact, the
+        \texttt{UNTRUSTED\_DEVICE} and \texttt{TEMP\_OUT\_OF\_BOUNDS}
+        rules are stateless and sufficient for the 5.0 threshold, but
+        \texttt{ABNORMAL\_GRADIENT} and \texttt{CADENCE\_BURST} lose
+        precision with replicas.
+  \item \textbf{A single Wazuh manager} and an in-memory registry:
+        single points of failure for the detection plane (not for the
+        data plane).
+  \item \textbf{Active response with \texttt{location=local}}: blocks
+        on the node that observed the event and, as demonstrated
+        experimentally, does not match pod-to-pod traffic, which is
+        forwarded by the node rather than delivered to it. Mobile
+        sources (rescheduled pods) and multi-node paths would
+        additionally require a distributed, Kubernetes-native
+        response.
+  \item \textbf{SQLite storage with an RWO PVC}: prevents storage
+        replicas; migrating to a shared database is future work.
+\end{itemize}
+
+\subsection{Overhead}
+The middleware adds one regular-expression check per header and one
+sliding-window update per request --- cost proportional to the header
+count per request, negligible against HTTP I/O. The latency histogram
+is the only instrumentation with memory cost proportional to the label
+combinations, deliberately kept small.
+
+% ============================================================================
+\section{Conclusions}\label{sec:conclusions}
+% ============================================================================
+
+The project designed and operated a service architecture with dynamic
+registration, Prometheus observability and Wazuh integration, and
+implemented three protection mechanisms mapped to three syllabus
+threats: rate limiting with a 429 response (DoS), application-boundary
+blocking of Shellshock payloads with a 403 (RCE), and a heuristic
+reputation engine with a 422 rejection (fraud/data poisoning). The
+application-layer behavior of all three was validated with captured
+evidence in a controlled experiment on the K3s cluster, including
+recovery after the limiting window. The SIEM layer behaved unevenly:
+rules 100220 and 100240 were observed in at least one execution, but
+the frequency rules (100230, 100241) were never captured in any
+run, and the \texttt{firewall-drop} active response never
+blocked the attacker --- the block, aimed at the INPUT chain, does not
+match pod-to-pod traffic forwarded by the node.
+
+The main contributions are: (i) scalable element identification with
+TTL and location labels; (ii) duplicated defense layers (application +
+SIEM) per threat; (iii) the transfer of anti-spam heuristic scoring
+techniques to the telemetry domain, with per-device reputation
+degradation and recovery; and (iv) an honest negative result: two
+designed response chains (Wazuh correlation and active response)
+failed under the final conditions, with plausible causes identified
+--- itself useful knowledge for the defense-in-depth design.
+
+The solution is not perfect: the per-process state of the limiters and
+of the heuristic engine, the static nature that the stateful heuristics
+turned out to have in practice, the single-volume SQLite, the fragile
+container-log collection path, the singular Wazuh manager, and an
+active response that cannot intercept pod traffic all limit real
+scale. Future work addresses these points with shared state (Redis)
+for the rate limiter and device history, an ingress with global
+limits, shared storage (PostgreSQL), log shipping through a stable
+collector, a Kubernetes-native active response (NetworkPolicy), and
+extending the reputation engine with exponential decay, history for
+rejected readings and CDB lists of approved devices.
+
+\begin{thebibliography}{9}
+
+\bibitem{nist-siem}
+K. Scarfone and P. Mell,
+\emph{Guide to Computer Security Log Management (NIST SP 800-92)},
+NIST, 2006.
+
+\bibitem{spamassassin}
+Apache Software Foundation,
+\emph{SpamAssassin Documentation},
+\url{https://spamassassin.apache.org/doc.html}.
+
+\bibitem{poisoning}
+B. Biggio and F. Roli,
+\emph{Wild Patterns: Ten Years After the Rise of Adversarial Machine
+Learning}, Pattern Recognition, vol.~84, 2018.
+
+\bibitem{cve-2014-6271}
+NIST,
+\emph{CVE-2014-6271 (Shellshock)}, National Vulnerability Database,
+2014.
+
+\end{thebibliography}
+
+\end{document}

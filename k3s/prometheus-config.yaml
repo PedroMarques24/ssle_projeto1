@@ -1,0 +1,89 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-config
+  namespace: ssle-project
+data:
+  prometheus.yml: |
+    global:
+      scrape_interval: 15s
+      evaluation_interval: 15s
+
+    rule_files:
+      - /etc/prometheus/rules/*.yml
+
+    scrape_configs:
+      - job_name: prometheus
+        static_configs:
+          - targets:
+              - prometheus.ssle-project.svc.cluster.local:9090
+            labels:
+              location: k3s
+
+      - job_name: ssle-services
+        metrics_path: /metrics
+        static_configs:
+          - targets:
+              - registry.ssle-project.svc.cluster.local:5050
+              - ingestion.ssle-project.svc.cluster.local:5001
+              - storage.ssle-project.svc.cluster.local:5002
+              - analytics.ssle-project.svc.cluster.local:5003
+              - sensor.ssle-project.svc.cluster.local:5004
+            labels:
+              location: k3s
+
+  alerts.yml: |
+    groups:
+      - name: ssle-service-health
+        interval: 15s
+        rules:
+          - alert: ServiceDown
+            expr: up{job="ssle-services"} == 0
+            for: 30s
+            labels:
+              severity: critical
+            annotations:
+              summary: "SSLE service is unreachable"
+              description: "Prometheus could not scrape {{ $labels.instance }} for at least 30 seconds."
+
+          - alert: HighHttpErrorRate
+            expr: |
+              sum by (service) (
+                rate(service_http_requests_total{status=~"5.."}[5m])
+              )
+              /
+              sum by (service) (
+                rate(service_http_requests_total[5m])
+              ) > 0.05
+            for: 1m
+            labels:
+              severity: warning
+            annotations:
+              summary: "High HTTP 5xx rate on {{ $labels.service }}"
+
+          - alert: HttpRateLimitTriggered
+            expr: sum by (service) (rate(service_http_rate_limited_total[1m])) > 0
+            for: 10s
+            labels:
+              severity: warning
+            annotations:
+              summary: "HTTP rate limiting active on {{ $labels.service }}"
+              description: "The service rejected requests from a source exceeding the configured per-IP request window."
+
+          - alert: ShellshockAttackDetected
+            expr: sum by (service) (rate(service_security_events_total{threat="shellshock"}[1m])) > 0
+            for: 0s
+            labels:
+              severity: critical
+            annotations:
+              summary: "Shellshock exploit attempt detected on {{ $labels.service }}"
+              description: "The service intercepted a Shellshock code execution attempt in incoming HTTP headers."
+
+          - alert: TelemetryFraudDetected
+            expr: sum by (service) (rate(service_security_events_total{threat="telemetry_fraud"}[1m])) > 0
+            for: 0s
+            labels:
+              severity: warning
+            annotations:
+              summary: "Telemetry fraud or data poisoning detected on {{ $labels.service }}"
+              description: "Ingestion service flagged and rejected fraudulent sensor readings based on heuristic reputation scoring."

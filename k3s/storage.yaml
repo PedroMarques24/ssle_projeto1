@@ -1,0 +1,85 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: storage-data
+  namespace: ssle-project
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: storage
+  namespace: ssle-project
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: storage
+  template:
+    metadata:
+      labels:
+        app: storage
+    spec:
+      containers:
+        - name: storage
+          image: ssle-project1:security-v1
+          imagePullPolicy: IfNotPresent
+          command: ["uvicorn", "app.storage:app", "--host", "0.0.0.0", "--port", "5002"]
+          env:
+            - name: SERVICE_URL
+              value: http://storage.ssle-project.svc.cluster.local:5002
+            - name: LOCATION
+              value: k3s
+            - name: DATABASE_PATH
+              value: /data/temperatures.db
+            - name: REGISTRY_URL
+              value: http://registry.ssle-project.svc.cluster.local:5050
+          ports:
+            - name: http
+              containerPort: 5002
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          resources:
+            requests:
+              cpu: 25m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: storage-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: storage
+  namespace: ssle-project
+spec:
+  selector:
+    app: storage
+  ports:
+    - name: http
+      port: 5002
+      targetPort: http

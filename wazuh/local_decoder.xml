@@ -1,0 +1,37 @@
+<!-- SSLE Project 1 — custom decoders
+     Extracts fields from SSLE structured log markers so that:
+       - srcip is populated for firewall-drop active response
+       - action is set for Wazuh field-based searches
+-->
+
+<!-- Parent decoder: matches any SSLE log line from the K3s log pipeline.
+     The log arrives wrapped in a containerd timestamp prefix:
+       2026-11-22T..Z stderr F <actual log line>
+     We match on the SSLE_ markers that are always present. -->
+<decoder name="ssle">
+    <prematch>SSLE_</prematch>
+</decoder>
+
+<!-- SSLE_SECURITY_ALERT — Shellshock -->
+<decoder name="ssle-shellshock">
+    <parent>ssle</parent>
+    <prematch>SSLE_SECURITY_ALERT Shellshock</prematch>
+    <regex>source_ip=(\S+) path=(\S+)</regex>
+    <order>srcip, url</order>
+</decoder>
+
+<!-- SSLE_SECURITY_ALERT — Telemetry fraud -->
+<decoder name="ssle-fraud">
+    <parent>ssle</parent>
+    <prematch>SSLE_SECURITY_ALERT Telemetry fraud</prematch>
+    <regex>source_ip=(\S+) temperature=</regex>
+    <order>srcip</order>
+</decoder>
+
+<!-- SSLE_RATE_LIMIT — rate limiting -->
+<decoder name="ssle-ratelimit">
+    <parent>ssle</parent>
+    <prematch>SSLE_RATE_LIMIT</prematch>
+    <regex>source_ip=(\S+) path=(\S+)</regex>
+    <order>srcip, url</order>
+</decoder>

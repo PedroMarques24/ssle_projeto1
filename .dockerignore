@@ -1,0 +1,16 @@
+.git
+.venv
+.pytest_cache
+__pycache__
+*.pyc
+Guioes
+k3s
+prometheus
+scripts
+tests
+wazuh
+docker-compose.yml
+commands.md
+README.md
+.gitignore
+.dockerignore

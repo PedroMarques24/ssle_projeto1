@@ -1,0 +1,6 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ssle-project
+  labels:
+    app.kubernetes.io/part-of: ssle-project-one

@@ -1,0 +1,30 @@
+\contentsline {section}{\numberline {1}Introduction}{3}{section.1}%
+\contentsline {section}{\numberline {2}Relevant State of the Art}{3}{section.2}%
+\contentsline {subsection}{\numberline {2.1}SIEM}{3}{subsection.2.1}%
+\contentsline {subsection}{\numberline {2.2}Large-scale monitoring}{3}{subsection.2.2}%
+\contentsline {subsection}{\numberline {2.3}Reputation systems and heuristic filters}{3}{subsection.2.3}%
+\contentsline {subsection}{\numberline {2.4}Remote code execution vulnerabilities}{4}{subsection.2.4}%
+\contentsline {subsection}{\numberline {2.5}Denial of service}{4}{subsection.2.5}%
+\contentsline {section}{\numberline {3}Service Architecture Used}{4}{section.3}%
+\contentsline {subsection}{\numberline {3.1}Overview}{4}{subsection.3.1}%
+\contentsline {subsection}{\numberline {3.2}Services and responsibilities}{4}{subsection.3.2}%
+\contentsline {subsection}{\numberline {3.3}Element identification and registration}{4}{subsection.3.3}%
+\contentsline {subsection}{\numberline {3.4}Location and bandwidth optimization}{5}{subsection.3.4}%
+\contentsline {subsection}{\numberline {3.5}Packaging and deployment}{5}{subsection.3.5}%
+\contentsline {subsection}{\numberline {3.6}Instrumentation}{5}{subsection.3.6}%
+\contentsline {section}{\numberline {4}Risk Management and Mitigation}{5}{section.4}%
+\contentsline {subsection}{\numberline {4.1}Attack surfaces}{5}{subsection.4.1}%
+\contentsline {subsection}{\numberline {4.2}Attack tree}{6}{subsection.4.2}%
+\contentsline {subsection}{\numberline {4.3}Defense tree}{6}{subsection.4.3}%
+\contentsline {subsection}{\numberline {4.4}Fault management workflow (FCAPS)}{6}{subsection.4.4}%
+\contentsline {section}{\numberline {5}Approach to Three Threats}{6}{section.5}%
+\contentsline {subsection}{\numberline {5.1}Threat 1 --- Massive denial-of-service disruption}{7}{subsection.5.1}%
+\contentsline {subsection}{\numberline {5.2}Threat 2 --- Remote command execution (Shellshock)}{7}{subsection.5.2}%
+\contentsline {subsection}{\numberline {5.3}Threat 3 --- Telemetry fraud and data poisoning}{8}{subsection.5.3}%
+\contentsline {section}{\numberline {6}Evaluation of the Solution's Approaches and Scalability}{10}{section.6}%
+\contentsline {subsection}{\numberline {6.1}Functional validation}{10}{subsection.6.1}%
+\contentsline {subsection}{\numberline {6.2}What was and was not validated}{10}{subsection.6.2}%
+\contentsline {subsection}{\numberline {6.3}Horizontal scalability}{10}{subsection.6.3}%
+\contentsline {subsection}{\numberline {6.4}Identified limitations}{10}{subsection.6.4}%
+\contentsline {subsection}{\numberline {6.5}Overhead}{11}{subsection.6.5}%
+\contentsline {section}{\numberline {7}Conclusions}{11}{section.7}%

@@ -1,0 +1,60 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: registry
+  namespace: ssle-project
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: registry
+  template:
+    metadata:
+      labels:
+        app: registry
+    spec:
+      containers:
+        - name: registry
+          image: ssle-project1:security-v1
+          imagePullPolicy: IfNotPresent
+          command: ["uvicorn", "app.registry:app", "--host", "0.0.0.0", "--port", "5050"]
+          env:
+            - name: SERVICE_URL
+              value: http://registry.ssle-project.svc.cluster.local:5050
+            - name: LOCATION
+              value: k3s
+          ports:
+            - name: http
+              containerPort: 5050
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 25m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: registry
+  namespace: ssle-project
+spec:
+  selector:
+    app: registry
+  ports:
+    - name: http
+      port: 5050
+      targetPort: http

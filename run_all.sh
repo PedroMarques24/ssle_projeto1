@@ -431,7 +431,7 @@ echo "$RESULT" | grep -q '20.*200' || die "esperados 20 codigos 200"
 echo "$RESULT" | grep -q '10.*429' || die "esperados 10 codigos 429 (rate limit nao atuou?)"
 
 step "Métricas e logs"
-run_sh "curl -GfsS \"http://$K3S_IP:30090/api/v1/query\" --data-urlencode 'query=sum(rate(service_http_rate_limited_total[1m])) by (service)' || true"
+run_sh "curl -GfsS \"http://$K3S_IP:30090/api/v1/query\" --data-urlencode 'query=sum by (service) (service_http_rate_limited_total)' || true"
 run sudo incus exec k3s-master -- k3s kubectl -n ssle-project logs deploy/analytics --tail=50 | grep -E 'SSLE_RATE_LIMIT' || true
 
 step "Recuperação (janela de 10s)"
@@ -464,7 +464,7 @@ echo "$HTTP_OUT"
 echo "$HTTP_OUT" | grep -q '403' || die "esperado HTTP 403 (Shellshock nao bloqueado?)"
 
 step "Métricas e logs"
-run_sh "curl -GfsS \"http://$K3S_IP:30090/api/v1/query\" --data-urlencode 'query=sum(rate(service_security_events_total{threat=\"shellshock\"}[1m])) by (service)' || true"
+run_sh "curl -GfsS \"http://$K3S_IP:30090/api/v1/query\" --data-urlencode 'query=sum by (service) (service_security_events_total{threat=\"shellshock\"})' || true"
 run sudo incus exec k3s-master -- k3s kubectl -n ssle-project logs deploy/analytics --tail=30 | grep -E 'SSLE_SECURITY_ALERT' || true
 
 step "Resposta ativa: pedido subsequente deve ser bloqueado (firewall-drop, 60s)"
@@ -536,7 +536,7 @@ run sudo incus exec k3s-master -- k3s kubectl -n ssle-project exec test-client -
 '
 
 step "Métricas e logs"
-run_sh "curl -fsS \"http://$K3S_IP:30090/api/v1/alerts\" || true"
+run_sh "curl -GfsS \"http://$K3S_IP:30090/api/v1/query\" --data-urlencode 'query=sum by (service) (service_security_events_total{threat="telemetry_fraud"})' || true"
 run sudo incus exec k3s-master -- k3s kubectl -n ssle-project logs deploy/ingestion --tail=30 | grep -E 'SSLE_SECURITY_ALERT' || true
 
 step "Alertas Wazuh 100240/100241"

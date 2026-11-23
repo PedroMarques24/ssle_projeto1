@@ -568,7 +568,7 @@ Consultar a métrica de pedidos limitados:
 
 ```bash
 curl -GfsS 'http://<IP_DO_K3S_MASTER>:30090/api/v1/query' \
-  --data-urlencode 'query=sum(rate(service_http_rate_limited_total[1m])) by (service)'
+  --data-urlencode 'query=sum by (service) (service_http_rate_limited_total)'
 ```
 
 Consultar os alertas Prometheus:
@@ -761,7 +761,7 @@ Consultar a métrica de eventos de segurança no Prometheus:
 
 ```bash
 curl -GfsS 'http://<IP_DO_K3S_MASTER>:30090/api/v1/query' \
-  --data-urlencode 'query=sum(rate(service_security_events_total{threat="shellshock"}[1m])) by (service)'
+  --data-urlencode 'query=sum by (service) (service_security_events_total{threat="shellshock"})'
 ```
 
 Consultar os alertas Prometheus ativos:
@@ -973,7 +973,7 @@ done
 Consultar os alertas no Prometheus:
 
 ```bash
-curl -fsS 'http://<IP_DO_K3S_MASTER>:30090/api/v1/alerts'
+run_sh "curl -GfsS \"http://$K3S_IP:30090/api/v1/query\" --data-urlencode 'query=sum by (service)(service_security_events_total{threat="telemetry_fraud"})
 ```
 
 O alerta `TelemetryFraudDetected` deverá constar como disparado.

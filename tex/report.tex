@@ -2,6 +2,7 @@
 
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
+\usepackage{textcomp}
 \usepackage[margin=2.5cm]{geometry}
 \usepackage{graphicx}
 \usepackage{booktabs}
@@ -33,7 +34,8 @@
 and Wazuh SIEM integration}
 \author{%
   \textit{Large Scale Systems Security (SSLE)}\\
-  Pedro Marques --- 118895}
+  Pedro Marques --- 118895\\
+  \url{https://github.com/PedroMarques24/ssle_projeto1}}
 \date{November 22, 2026}
 
 \begin{document}
@@ -41,40 +43,34 @@ and Wazuh SIEM integration}
 
 % ============================================================================
 \begin{abstract}
-% ============================================================================
-We designed, deployed and exercised a small distributed IoT platform for
-thermal telemetry collection and analysis, integrating three security
-layers: application-level defences, Prometheus monitoring, and Wazuh SIEM
-detection with active response. The platform comprises five microservices
-(registry, ingestion, storage, analytics and sensor) dynamically registered
-in a TTL-based discovery service, instrumented with Prometheus metrics, and
-deployed both under Docker Compose and on a two-node K3s cluster hosted in
-Incus containers. Three threats from the course syllabus are addressed:
-massive denial-of-service disruption, mitigated with per-source rate
-limiting; remote command execution via Shellshock-style HTTP header payloads,
-blocked at the application middleware; and telemetry fraud (data poisoning),
-detected and rejected by a weighted heuristic reputation engine inspired by
-SpamAssassin. The final experimental run confirmed all application-layer
-defences: 20 out of 30 sequential requests returned 200 and 10 returned 429
-during the rate-limiting test; a Shellshock-crafted \texttt{User-Agent}
-received \texttt{403 Forbidden}; and fraudulent readings from an untrusted
-device were rejected with \texttt{422 Unprocessable Entity}, with
-\texttt{X-Spam-Flag: YES} and a fraud score of 6.0. The Wazuh SIEM detection
-chain fired for two of the three threats: rate-limit rules
-100229 and 100230 were confirmed active across the session (90~hits in a
-24-hour Threat Hunting window covering multiple runs; the final run produced
-10 application-level rejection events that generated the expected Wazuh
-alerts), and telemetry fraud rules 100240 and 100241 were likewise observed
-across the session (29 and 10 hits respectively in the dashboard), with the
-\texttt{firewall-drop} active response executing and reverting for the fraud
-case (rules 651 and 652) in the final run. Shellshock detection (rule 100220) was not observed in real time for
-the final test because the analytics pod's log file was not tracked by the
-agent at the moment of the attack---a fragility caused by the
-container-log-glob discovery mechanism on recreated pods. The active
-response executed correctly but was ineffective against pod-to-pod traffic in
-all cases: \texttt{firewall-drop} inserts rules into the INPUT chain, which
-does not intercept traffic forwarded by the Flannel overlay. We report what
-worked, what failed, and why.
+We designed, deployed and exercised a distributed IoT platform for thermal
+telemetry collection and analysis, integrating application-level defences,
+Prometheus monitoring, and Wazuh SIEM detection with active response. The
+platform comprises five microservices (registry, ingestion, storage, analytics
+and sensor), dynamically registered in a TTL-based discovery service,
+instrumented with Prometheus metrics, and deployed under Docker Compose and
+on a two-node K3s cluster hosted in Incus containers. Three threats are
+addressed: denial-of-service disruption, mitigated with per-source rate
+limiting; Shellshock-style HTTP header payloads, rejected at the application
+middleware; and telemetry fraud (data poisoning), detected by a weighted
+heuristic reputation engine inspired by SpamAssassin. In the final
+experimental run, the rate limiter returned 20 HTTP 200 and 10 HTTP 429
+responses to 30 sequential requests; the tested Shellshock-style request
+received HTTP 403; and fraudulent readings were rejected with HTTP 422,
+\texttt{X-Spam-Flag: YES} and a fraud score of 6.0. The legitimate telemetry
+control was accepted with HTTP 201. Prometheus metrics and dashboards were
+also checked manually after the automated log was produced, confirming that
+the monitoring evidence was available; the immediate empty instant-query
+result recorded in the log was a scrape-timing issue, not a monitoring
+failure. Wazuh evidence confirms repeated-telemetry-fraud correlation
+(rule 100241) and execution of the \texttt{firewall-drop} response (rule 651)
+in the final run. Rate-limit rules 100229/100230 and fraud rule 100240 were
+observed in session-level dashboard evidence accumulated across multiple
+runs. Shellshock rule 100220 was not observed for the final test, and the
+fraud active response did not prevent the tested pod-to-pod requests from
+reaching the application. We distinguish application rejection, monitoring,
+SIEM alerting, response execution and effective network blocking throughout
+the report.
 \end{abstract}
 
 \tableofcontents
@@ -525,8 +521,8 @@ response, distinguishing what was observed from what was configured.
 \begin{table}[ht]
 \centering
 \small
-\caption{Defensive layers per threat. \textit{Observed}: confirmed in the
-         final run. \textit{Configured}: present but not observed in that run.}
+\caption{Defensive layers per threat. Evidence is distinguished between
+         final-run observations and manual/session-level validation.}
 \label{tab:defenses}
 \begin{tabular}{@{}p{3.1cm}p{2.8cm}p{3.0cm}p{4.0cm}@{}}
 \toprule
@@ -534,18 +530,18 @@ Threat & Application & Prometheus & Wazuh \\
 \midrule
 DoS / rate limit &
   429, \texttt{Retry-After} (observed) &
-  \texttt{HttpRateLimitTriggered} (configured; inactive during quiescent phase) &
-  100229 level 7 and 100230 level 10 (both rules observed across the session; dashboard shows 90~hits over multiple runs) \\
+  \texttt{HttpRateLimitTriggered} (metric and alert evidence checked manually after the run) &
+  100229/100230 visible in session-level dashboard evidence (90~hits across multiple runs); not attributable solely to final run \\
 \addlinespace
 Shellshock &
   403, structured log (observed) &
-  \texttt{ShellshockAttackDetected} (configured) &
-  100220 level 10 (not in real time for final attack; log-glob miss); active response configured \\
+  \texttt{ShellshockAttackDetected} (metric evidence checked manually after the run) &
+  100220 not observed for the final test; no corresponding active response recorded \\
 \addlinespace
 Telemetry fraud &
   422, \texttt{X-Spam-Flag}, reputation (observed) &
-  \texttt{TelemetryFraudDetected} (configured) &
-  100240 and 100241 confirmed active across session (dashboard: 29 and 10~hits over multiple runs); active response 651/652 confirmed in final run; block ineffective vs.\ pod traffic \\
+  \texttt{TelemetryFraudDetected} (metric evidence checked manually after the run) &
+  100241 and active-response rule 651 confirmed in final run; 100240 seen in session-level dashboard evidence; no rule 652 or effective network block demonstrated in final log \\ 
 \addlinespace
 Service unavailability &
   Kubernetes probes &
@@ -568,11 +564,12 @@ SIEM cases.
 Wazuh handles the security management layer: it detects structured events
 emitted by the application middleware, identifies the attack source from the
 decoded \texttt{srcip} field, and applies \texttt{firewall-drop} when
-configured rules fire. The two layers are complementary: a Prometheus
-rate-limited counter rising without a corresponding Wazuh alert is a
-diagnostic signal (the SIEM is not seeing the events), which is exactly what
-occurred for the analytics pod's logs in earlier runs and was resolved by
-the \texttt{force\_reload} configuration.
+configured rules fire. The two layers are complementary: Prometheus provides metric-based
+visibility into application behaviour, while Wazuh provides event
+correlation and response. Their evidence must be interpreted separately:
+a metric increment does not itself prove that a corresponding Wazuh rule
+fired, and a Wazuh active-response record does not by itself prove that
+network traffic was blocked.
 
 % ============================================================================
 \section{Approach to the Three Threats}\label{sec:threats}
@@ -643,16 +640,17 @@ confirming that the counter resets correctly and no manual intervention is
 needed to restore service.
 
 A Prometheus instant query
-\texttt{sum by (service)(service\_http\_rate\_limited\_total)} issued
-immediately after the burst returned an empty vector. This query is a plain
-counter sum with no \texttt{rate()}. The empty result means the
-\texttt{service\_http\_rate\_limited\_total} series had not yet been scraped
-after the first increment: Prometheus only discovers a new label combination
-(here \texttt{source\_ip=10.42.1.147}) on the next scrape cycle, up to 15\,s
-after the labels are first created. The metric is visible in
-the dashboard (Figure~\ref{fig:rate-limited}) once the scrape completes, and
-the alert \texttt{HttpRateLimitTriggered}---which uses \texttt{rate()}---fires
-correctly once two consecutive scrapes capture the increment.
+\texttt{sum by (service) (service\_http\_rate\_limited\_total)} issued
+immediately after the burst returned an empty vector in the automated log.
+This query is a plain counter sum with no \texttt{rate()}. The result was
+consistent with the 15\,s scrape interval: the newly created label
+combination (here \texttt{source\_ip=10.42.1.147}) might not yet have been
+scraped when the instant query ran. The user subsequently repeated the
+Prometheus checks manually and found the metric and dashboard evidence,
+confirming that collection and monitoring were functioning. Figure
+\ref{fig:rate-limited} shows the counter after the scrape. The
+\texttt{HttpRateLimitTriggered} alert uses \texttt{rate()} and is evaluated
+against the collected samples.
 
 \textbf{Wazuh evidence.} Figure~\ref{fig:wazuh-ratelimit} shows the Wazuh
 Threat Hunting view filtered to \texttt{rule.id: is one of 100229, 100230},
@@ -754,30 +752,21 @@ The analytics pod logged the \texttt{SSLE\_SECURITY\_ALERT} event with
 5 seconds after the attack, returned \texttt{200 OK}, and a request after
 65 seconds also returned \texttt{200 OK}.
 
-\textbf{Post-mortem: Wazuh did not fire in real time for this event.} A
+\textbf{Post-mortem: Wazuh did not fire in the captured final test.} A
 \texttt{grep} for rule 100220 in \texttt{alerts.json} returned no entries
-matching the timestamp of this experiment. The active response was therefore
-not triggered for this specific attack.
+matching the timestamp of this experiment. The application log does contain
+the \texttt{SSLE\_SECURITY\_ALERT} event, and the test procedure waited
+35 seconds after the analytics rollout before sending the request. Thus,
+the final evidence supports the conclusion that application detection and
+logging worked, but it does not establish why the corresponding event did
+not appear as a Wazuh alert. In particular, the available log is not
+sufficient to attribute the missing alert to log-file discovery latency.
 
-The cause is the container-log-glob discovery mechanism: the analytics
-Deployment was rebuilt with a new image immediately before section 11, which
-created a new pod with a new log file. At the time of the attack, the
-agent's logcollector had not yet discovered the new file. With
-\texttt{reload\_interval=30}, the maximum delay is 30 seconds; if the attack
-occurred within those 30 seconds, the event was missed. By contrast,
-the ingestion pod's logs (section~\ref{sec:threat-fraud}) were collected
-live in the same run, because the ingestion pod had been running long enough
-to be tracked. This isolates the gap to the timing of pod recreations relative
-to the agent's discovery cycle.
-
-\textbf{Consequence.} Because rule 100220 never reached the manager,
-\texttt{firewall-drop} was not triggered, and no rules 651 or 652 appeared
-in \texttt{active-responses.log} for source \texttt{10.42.1.149}. Even if
-the rule had fired, the block would have been ineffective: pod-to-pod traffic
-in K3s uses the FORWARD chain through the Flannel overlay, while
-\texttt{firewall-drop} targets the INPUT chain. This was confirmed by the
-fraud experiment, where the block executed correctly (651/652) but had
-no observable effect on subsequent requests (Section~\ref{sec:threat-fraud}).
+\textbf{Consequence.} No \texttt{firewall-drop} execution was recorded for
+source \texttt{10.42.1.149} in this Shellshock test. The fraud experiment
+provides separate evidence that the response command can execute when its
+triggering rule fires (Section~\ref{sec:threat-fraud}); it does not establish
+that the response was triggered by Shellshock in this run.
 
 \begin{figure}[ht]
 \centering
@@ -787,15 +776,14 @@ the moment the malicious \texttt{User-Agent} was rejected.}
 \label{fig:sec-shellshock}
 \end{figure}
 
-\textbf{What is and is not demonstrated.} The application-layer detection and
-rejection work end to end: the Shellshock pattern is reliably intercepted
-before any handler, and the structured log and Prometheus counter are emitted.
-The SIEM detection chain (100220 $\rightarrow$ firewall-drop $\rightarrow$
-651/652) is correctly configured and was observed in prior runs where the
-pod's log file was already tracked; the absence in this run is a timing
-artefact of the deployment sequence. The fundamental limitation is that even
-when the full chain fires, the INPUT-chain block cannot intercept
-Flannel-forwarded pod traffic.
+\textbf{What is and is not demonstrated.} The application-layer detection
+and rejection worked for the tested payload: the request received 403 and
+the structured log was emitted. Prometheus evidence was checked manually
+after the automated log was produced. Wazuh rule 100220 and its associated
+active response were not demonstrated for this final Shellshock event. The
+fraud experiment separately demonstrates execution of \texttt{firewall-drop},
+but also shows that this response did not prevent the tested pod-to-pod
+requests from reaching the application.
 
 % ============================================================================
 \subsection{Threat 3 --- Telemetry fraud and data poisoning}
@@ -895,41 +883,42 @@ Score 6.0: \texttt{UNTRUSTED\_DEVICE} ($+3.0$) and
 Nothing was forwarded to storage.
 
 \textbf{Results: phase 3 (burst).} All 5 readings scored 6.0 and were
-rejected with 422. After the first rejection the reputation had already
-reached zero ($40 - 6 \times 10 = -20$, floored to 0). The burst
-yielded 6 total rejections (phases 2 and 3), all from \texttt{source\_ip=10.42.1.152}.
+rejected with 422. The final run therefore produced six rejected fraudulent
+readings in total (one in phase 2 and five in phase 3), all from
+\texttt{source\_ip=10.42.1.152}. The log confirms a reputation of 40.0
+after the first rejection; it does not provide sufficient evidence to state
+the final reputation after the subsequent burst.
 
 \textbf{Wazuh evidence.} Figure~\ref{fig:wazuh-100240} shows the Wazuh
 Threat Hunting view filtered to rule 100240, displaying \textbf{29~hits}
 over a 24-hour window. As with the rate-limit screenshot, two points require
-clarification. The 29~hits and the separately observed 10~firings of rule
-100241 are accumulated across multiple runs: logs show fraud events in at
-least two earlier runs (17~events in \texttt{run\_20261122\_110448} and
-16~events in \texttt{run\_20261122\_154207}) in addition to the 16~events
-in the final run. The source IP shown in the screenshot (\texttt{10.42.1.134})
+clarification. The 29~hits for rule 100240 and the separately observed 10~firings of rule
+100241 are accumulated across multiple runs and must not be attributed to
+the final execution alone. The final run itself contains six application
+fraud events (one reading at 95\,\textdegree{}C and five readings at
+110\,\textdegree{}C). The source IP shown in the screenshot (\texttt{10.42.1.134})
 does not appear in the final run log, which records
 \texttt{source\_ip=10.42.1.152}; the screenshot was captured before the
 final run and reflects an earlier experiment. Pod IPs are assigned dynamically
 and differ between deployments.
 
 What \emph{is} confirmed in the final run log is the execution of the active
-response: the \texttt{active-responses.log} entry for rule 651 names
+response: a Wazuh alert for rule 651 identifies
 \texttt{srcip=10.42.1.152}, matching the source recorded by the application:
 \begin{lstlisting}[breaklines=true]
 ...rule":{"id":"651","description":
 "Host Blocked by firewall-drop Active Response"...
 "srcip":"10.42.1.152"...
 \end{lstlisting}
-Rule 652 (unblock) followed 60~seconds later.
-Despite the confirmed execution of 651/652, subsequent burst requests still
-reached and were rejected by the ingestion service with 422. This is the
-INPUT-chain limitation: the block is applied to the node's INPUT chain, while
-pod-to-pod traffic traverses FORWARD/Flannel and is not intercepted.
-The configuration uses \texttt{<location>all</location>}, meaning the manager
-instructs all enrolled agents to apply the block, not only the agent that
-raised the alert---but the placement in INPUT is ineffective regardless of
-how many agents execute it, as long as the attacking pod communicates through
-the Flannel overlay.
+The final log does not contain a corresponding rule 652 (unblock) record.
+The active-response command execution is therefore confirmed, but the full
+block-and-unblock lifecycle is not. The subsequent burst requests continued
+to reach the ingestion service and were rejected with 422. Thus, command
+execution must not be confused with effective network blocking. The
+configured \texttt{<location>all</location>} instructs the manager to
+distribute the response to all enrolled agents, not only the agent that
+raised the alert. However, the observed requests show that this response
+did not prevent this pod-to-pod traffic from reaching the application.
 
 \textbf{Design note on the stateful rules.} The stateful rules
 (\texttt{ABNORMAL\_GRADIENT} and \texttt{CADENCE\_BURST}) never fired in
@@ -1042,18 +1031,18 @@ Experiment & Application result & Prometheus & Wazuh \\
 \midrule
 Rate limit &
   20$\times$200, 10$\times$429; recovery at 11\,s &
-  Counter visible in graph; instant query empty (new series, not yet scraped) &
-  100229 and 100230 confirmed active; dashboard shows 90~hits over multiple runs (see Section~\ref{sec:threat-ratelimit}) \\
+  Counter and dashboard evidence confirmed in manual checks after the run; immediate query in log was too early for the new series &
+  100229/100230 visible in session-level dashboard evidence (90~hits across multiple runs); not attributable solely to final run \\
 \addlinespace
 Shellshock &
-  403 on attack; 200 on recovery; 200 five seconds later &
-  Counter incremented &
-  100220: not observed for this pod (log-glob miss); active response not triggered \\
+  403 on attack; subsequent requests returned 200 &
+  Metric evidence confirmed in manual checks after the run &
+  100220 not observed for the final event; no active response recorded \\
 \addlinespace
 Telemetry fraud &
   201 (score $-1.0$); 422 (score 6.0); burst of 5$\times$422 &
-  Counter incremented &
-  100240 and 100241 active across session (dashboard: 29/10~hits); 651/652 confirmed in final run; block ineffective \\
+  Metric evidence confirmed in manual checks after the run &
+  100241 and rule 651 confirmed in final log; 100240 observed in session-level dashboard evidence; no 652 record; effective blocking not demonstrated \\ 
 \bottomrule
 \end{tabular}
 \end{table}
@@ -1113,8 +1102,10 @@ We built and experimentally validated a distributed telemetry platform with
 three application-layer security defences and a Wazuh SIEM integration. The
 9-test unit suite passes for all services. The end-to-end workflow---Docker
 Compose, K3s build and deploy, Wazuh agent installation, and all three
-experiments---runs fully automated and completed without errors in the final
-run.
+experiments---runs automatically and completed without application-level
+fatal errors in the final run. The log contains incidental Incus
+\texttt{broken pipe} close-message warnings, but subsequent operations
+completed successfully.
 
 All three application-level defences performed as designed. The rate limiter
 produced the expected 20/10 split on 30 sequential requests and recovered
@@ -1123,18 +1114,17 @@ ran and emitted a structured log. The reputation engine rejected the fraudulent
 reading with the correct score (6.0), response headers and reputation
 degradation.
 
-The SIEM layer was effective for two of three threats. Rate-limiting rules
-100229 and 100230 were confirmed active: the Threat Hunting dashboard showed
-90~hits over a 24-hour window that covered multiple runs, and the rules fired
-for the expected event class throughout the session. Telemetry fraud rules
-100240 and 100241 were likewise observed in the dashboard (29 and 10~hits
-respectively, accumulated across the session), and the active response
-executed and reverted on schedule (651/652) in the final run. Two aspects of the SIEM
-integration did not perform as intended: the Shellshock rule (100220) was
-not observed in real time because the analytics pod's log file was not
-tracked at the moment of the attack, and the \texttt{firewall-drop} active
-response had no effect on pod-to-pod traffic because it targets the INPUT
-chain rather than the FORWARD chain used by the Flannel overlay.
+The SIEM evidence is positive but differs by scenario. Rules 100229 and
+100230 are visible in the Threat Hunting dashboard (90~hits over a 24-hour
+window spanning multiple runs); this count must not be attributed solely to
+the final execution. Fraud rule 100241 and active-response rule 651 are
+confirmed in the final run log, while rule 100240 is supported by
+session-level dashboard evidence (29~hits across multiple runs). The final
+log does not show rule 652, so an unblock event cannot be claimed. Shellshock
+rule 100220 was not observed for the final test, although the application
+logged the event and returned 403. Finally, the fraud response command
+executed, but subsequent requests still reached the application; effective
+network blocking was therefore not demonstrated for pod-to-pod traffic.
 
 The key design and implementation lessons are:
 \begin{enumerate}
@@ -1147,15 +1137,14 @@ The key design and implementation lessons are:
   \item The stateful heuristic rules in the reputation engine are only
         effective for devices with a prior history of accepted readings. For
         previously unknown rogue devices, only the static rules fire.
-  \item Container-log discovery in Wazuh has a latency of up to
-        \texttt{reload\_interval} seconds for new pod files. This can be
-        reduced but not eliminated by the \texttt{force\_reload} option; it
-        is fundamentally incompatible with experiments that recreate pods
-        immediately before the attack.
-  \item The \texttt{firewall-drop} active response is correctly designed for
-        host-addressed traffic (INPUT chain) but cannot intercept
-        Kubernetes pod-to-pod traffic. A Kubernetes-native response such as a
-        NetworkPolicy or a PREROUTING drop in the raw table would be needed.
+  \item The final Shellshock test produced an application security log but
+        no captured Wazuh rule 100220 alert. The available evidence does not
+        establish the cause of this SIEM gap; further logcollector and decoder
+        diagnostics are required before attributing it to file discovery.
+  \item The \texttt{firewall-drop} command executed for the fraud source, but
+        the tested pod-to-pod requests still reached the application. A
+        Kubernetes-native response such as a NetworkPolicy or an appropriately
+        placed forwarding-chain rule is needed to enforce this kind of block.
 \end{enumerate}
 
 Future work includes: shared rate-limiter state (Redis), ingress-level global
@@ -1171,6 +1160,10 @@ bottleneck.
 % ============================================================================
 
 \section{Reproducing the Experiments}\label{sec:appendix-repro}
+
+The source code, deployment manifests, scripts and project documentation
+are available in the public repository:
+\url{https://github.com/PedroMarques24/ssle_projeto1}.
 
 All commands run from the repository root on the Incus host. The
 \texttt{run\_all.sh} script automates the complete workflow with state
